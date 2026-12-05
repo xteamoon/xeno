@@ -126,8 +126,8 @@ module.exports = merge.smart({
 			aliasMap['$businessSearchItemConfig'] = fs.existsSync(businessSearchItemConfig) ? businessSearchItemConfig : blankModulePath;
 
       // header-container 扩展配置
-      const bussinessHeaderConfig = path.resolve(process.cwd(), './app/pages/widgets/header-container/header-config.js');
-      aliasMap['$bussinessHeaderConfig'] = fs.existsSync(bussinessHeaderConfig) ? bussinessHeaderConfig : blankModulePath;
+      const businessHeaderConfig = path.resolve(process.cwd(), './app/pages/widgets/header-container/header-config.js');
+      aliasMap['$businessHeaderConfig'] = fs.existsSync(businessHeaderConfig) ? businessHeaderConfig : blankModulePath;
 
 			return {
 				'vue': require.resolve('vue'),

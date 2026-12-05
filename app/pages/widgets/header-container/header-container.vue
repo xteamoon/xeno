@@ -28,7 +28,7 @@
 </template>
 
 <script setup>
-import BusinessHeaderConfig from '$bussinessHeaderConfig';
+import BusinessHeaderConfig from '$businessHeaderConfig';
 defineProps({
 	title: String
 });
