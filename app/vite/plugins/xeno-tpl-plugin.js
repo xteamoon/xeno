@@ -5,6 +5,8 @@ const path = require('path');
 
 // dev server 地址：tpl 由 Koa 渲染，脚本必须写绝对 URL 指向 9002（对齐 webpack dev publicPath）
 const DEV = 'http://127.0.0.1:9002';
+// prod 资源前缀：对照 webpack.prod.js output.publicPath，Koa 静态目录下的 dist/prod
+const PROD = '/dist/prod/';
 
 // 母版：对照 HtmlWebpackPlugin template
 const TEMPLATE_PATH = path.resolve(__dirname, '../../view/entry.tpl');
@@ -39,7 +41,43 @@ module.exports = () => ({
 			fs.writeFileSync(path.resolve(OUTPUT_DIR, `${entryName}.tpl`), html);
 		});
 	},
-	generateBundle() {
-		return;
+	generateBundle(options, bundle) {
+		const { allEntries } = require('../config/vite.base.js');
+		const template = fs.readFileSync(TEMPLATE_PATH, 'utf8');
+		fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+
+		Object.keys(allEntries).forEach(entryName => {
+			// 找到该入口对应的 entry chunk
+			const entryChunk = Object.values(bundle).find(c =>
+				c.type === 'chunk' && c.isEntry && c.facadeModuleId === allEntries[entryName]);
+			if (!entryChunk) {
+				return;
+			}
+
+			// 收集 css：入口 chunk 及其静态依赖 chunk（vendor / common）引入的 css
+			const cssFiles = new Set();
+			const visited = new Set();
+			const collectCss = fileName => {
+				if (visited.has(fileName)) {
+					return;
+				}
+				visited.add(fileName);
+				const chunk = bundle[fileName];
+				if (!chunk || chunk.type !== 'chunk') {
+					return;
+				}
+				chunk.imports.forEach(collectCss);
+				(chunk.viteMetadata?.importedCss || []).forEach(css => cssFiles.add(css));
+			};
+			collectCss(entryChunk.fileName);
+
+			const links = [ ...cssFiles ]
+				.map(css => `<link rel="stylesheet" href="${PROD}${css}">`)
+				.join('');
+			const script = `<script type="module" src="${PROD}${entryChunk.fileName}" crossorigin></script>`;
+			// 与 dev 一致：注入到 </head> 前
+			const html = template.replace('</head>', `${links}${script}</head>`);
+			fs.writeFileSync(path.resolve(OUTPUT_DIR, `${entryName}.tpl`), html);
+		});
 	}
 });

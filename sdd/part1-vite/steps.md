@@ -149,3 +149,138 @@ configureServer(server) 钩子：
 6. app/vite/dev.js 保持 placeholder。
    禁止 createServer / listen / close。
    禁止配 host / 端口 / HMR / cors。
+
+
+### 8.
+【implement · T3 · Dev Server】
+先读 sdd/part1-vite/spec.md、plan.md、tasks.md。
+只做任务板第三行里这一步。下面是施工单，正文不改。走偏对照 spec/plan，不要扩大范围。
+
+Vite Dev Server
+
+对照：app/webpack/dev.js（Express :9002）
+
+请实现：
+
+1. app/vite/config/vite.dev.js：
+   - server.host: '0.0.0.0'
+   - server.port: 9002
+   - server.cors: true
+   - server.hmr: true
+
+2. app/vite/dev.js：
+   - mergeConfig(baseConfig, devConfig)
+   - vite.createServer() 异步启动
+   - listen 后 console 打印 http://127.0.0.1:9002
+
+### 9.
+【implement · T3 · 生产构建】
+先读 sdd/part1-vite/spec.md、plan.md、tasks.md。
+只做任务板第三行里这一步。下面是施工单，正文不改。走偏对照 spec/plan，不要扩大范围。
+
+Vite 生产构建
+
+对照：app/webpack/config/webpack.prod.js
+
+请实现：
+
+1. app/vite/config/vite.prod.js：
+   - build.outDir: path.resolve(process.cwd(), 'app/public/dist/prod')
+   - build.rollupOptions.output.manualChunks：
+     vendor: /node_modules/
+     common: /common|widgets/
+   - esbuild.drop: ['console', 'debugger']（production）
+
+2. app/vite/prod.js：
+   - merge vite.base.js + vite.prod.js
+   - 调用 vite.build()
+   - 打印构建结果
+
+### 10.
+【implement · T3 · 排错 · prod 输出目录】
+先读 sdd/part1-vite/spec.md、plan.md、tasks.md。
+只修这一条现象。下面是施工单。走偏对照 spec/plan，不要扩大范围。
+
+Vite 生产产物落在 assets/，不是 webpack 的 js/、css/
+
+现象：
+npm run build:prod 成功，但
+ls app/public/dist/prod/js/
+报 No such file or directory
+文件全在 app/public/dist/prod/assets/ 下（vendor、common、entry.* 都在）
+
+根因：
+- webpack.prod.js output.filename 是 js/[name]_[chunkhash:8].bundle.js
+- MiniCssExtractPlugin chunkFilename 是 css/[name]_[contenthash:8].bundle.css
+- Vite 默认打到 assets/[name]-[hash][extname]
+- 上一张施工单只写了 outDir 和 manualChunks，没写文件名规则
+
+修复（在 xeno 的 app/vite/config/vite.prod.js，不要改 demo）：
+build.rollupOptions.output 增加：
+- entryFileNames: 'js/[name]-[hash].js'
+- chunkFileNames: 'js/[name]-[hash].js'
+- assetFileNames: 以 .css 结尾的进 css/[name]-[hash][extname]，其余可留 assets/
+
+不要改 manualChunks，不要改 outDir，不要动 xeno-tpl-plugin（generateBundle 下一张才写）
+
+
+
+
+### 11.
+【implement · T3 · tpl 生产态】
+先读 sdd/part1-vite/spec.md、plan.md、tasks.md。
+只做任务板第三行里这一步。下面是施工单，正文不改。走偏对照 spec/plan，不要扩大范围。
+
+xeno-tpl-plugin prod 模式
+
+请扩展 app/vite/plugins/xeno-tpl-plugin.js：
+
+generateBundle(options, bundle) 钩子：
+1. 遍历 allEntries  
+2. 为每个 entry 生成 process.cwd()/app/public/dist/{entryName}.tpl
+3. 注入 prod 资源：
+   - <link rel="stylesheet" href="/dist/prod/css/...">（如有）
+   - <script type="module" src="/dist/prod/js/{chunk}" crossorigin></script>
+4. 路径与 vite build 产物 manifest 对应；不要改 configureServer
+
+
+### 12. 问题修复
+【implement · T3 · 排错 · CommonJS 兼容 + 生产 base】
+先读 sdd/part1-vite/spec.md、plan.md、tasks.md。
+只修这一条现象。下面是施工单。走偏对照 spec/plan，不要扩大范围。
+
+dashboard 白屏 + build:prod 失败 + 生产懒加载 404
+
+现象：
+- dev：/view/dashboard 白屏，Console 报
+  "does not provide an export named 'default'"（router.js）
+- prod：npm run build:prod 失败
+  "default" is not exported by "app/pages/dashboard/router.js"
+- prod：懒加载路由的 css/js 请求 /css/xxx.css、/js/xxx.js → 404
+
+根因：
+- 业务扩展文件 app/pages/dashboard/router.js 用 module.exports；
+  webpack 能混用 CJS/ESM，Vite dev（原生 ESM）和 rollup build 都不能
+- plan 规定业务 pages 不改 → 只能由框架统一转换
+- Vite 默认 base 是 '/'，产物实际在 /dist/prod/（webpack publicPath）
+
+修复（在 xeno，不要改 demo）：
+1. 新建 app/vite/plugins/xeno-cjs-plugin.js
+   - enforce: 'pre'
+   - 只处理两棵 pages 树的 .js：
+     path.resolve(__dirname, '../../pages')、process.cwd()/app/pages
+   - 文件里没有 import/export，且顶层恰好一句 module.exports = X
+     → 改写为 export default X（用 this.parse 找节点，不要正则全局替换）
+   - 其余文件原样返回 null
+2. app/vite/config/vite.base.js
+   - plugins: [xenoCjsPlugin(), vue(), xenoTplPlugin()]
+3. app/vite/config/vite.prod.js
+   - base: '/dist/prod/'（对照 webpack output.publicPath）
+
+不要改 demo 的 router.js，不要动 tpl 插件，不要删 webpack。
+
+验收：
+- npm run build:prod 成功；dist/*.tpl 引用的文件都存在
+- 产物里资源前缀是 /dist/prod/（不是 "/"+）
+- 重启 build:dev 后，9002 返回的 /app/pages/dashboard/router.js 含 export default
+- 8090 /view/dashboard 登录后不白屏

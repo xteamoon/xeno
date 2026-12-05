@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const vue = require('@vitejs/plugin-vue');
 const xenoTplPlugin = require('../plugins/xeno-tpl-plugin.js');
+const xenoCjsPlugin = require('../plugins/xeno-cjs-plugin.js');
 
 // 构造入口：entryName = 文件名（去掉 .js），value = 绝对路径
 function handleFile(file, entries = {}) {
@@ -85,7 +86,9 @@ const baseConfig = {
 		})()
 	},
 	// 插件：vue 对应 vue-loader，xenoTplPlugin 对应 html-webpack-plugin 生成 .tpl
+	// xenoCjsPlugin 兼容 pages 里的 module.exports（webpack 时代的业务扩展写法）
 	plugins: [
+		xenoCjsPlugin(),
 		vue(),
 		xenoTplPlugin()
 	],
