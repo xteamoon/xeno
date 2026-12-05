@@ -1,6 +1,8 @@
 const glob = require('glob');
 const path = require('path');
 const fs = require('fs');
+const vue = require('@vitejs/plugin-vue');
+const xenoTplPlugin = require('../plugins/xeno-tpl-plugin.js');
 
 // 构造入口：entryName = 文件名（去掉 .js），value = 绝对路径
 function handleFile(file, entries = {}) {
@@ -81,6 +83,17 @@ const baseConfig = {
 				...aliasMap
 			};
 		})()
+	},
+	// 插件：vue 对应 vue-loader，xenoTplPlugin 对应 html-webpack-plugin 生成 .tpl
+	plugins: [
+		vue(),
+		xenoTplPlugin()
+	],
+	// 样式：对照 webpack less-loader（未传 options，使用 less 默认行为）
+	css: {
+		preprocessorOptions: {
+			less: {}
+		}
 	},
 	build: {
 		rollupOptions: {

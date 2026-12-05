@@ -1,3 +1,4 @@
+## 升级Vite
 ### 1. 整体梳理
 不要修改任何代码文件。
 
@@ -40,7 +41,7 @@ sdd/part1-vite/tasks.md
 + 验证
 node -e "require('./app/vite/dev.js')(); require('./app/vite/prod.js')()"
 
-## 3. 处理扫描目录
+### 3. 处理扫描目录
 ![alt text](image.png)
 【implement · T1 · 扫入口】
 先读 sdd/part1-vite/spec.md、plan.md、tasks.md。
@@ -63,7 +64,7 @@ node -e "require('./app/vite/dev.js')(); require('./app/vite/prod.js')()"
    - export { allEntries, baseConfig }
 
 
-## 4. 处理别名
+### 4. 处理别名
 ![alt text](image-1.png)
 
 【implement · T1 · 对齐路径】
@@ -85,5 +86,66 @@ alias 与 dedupe
 3. extensions：['.js', '.vue', '.less', '.css']
 
 
-## 5.
-##
+### 5.
+【implement · T2 · 挂 Vue】
+先读 sdd/part1-vite/spec.md、plan.md、tasks.md。
+只做任务板第二行里这一步。下面是施工单，正文不改。走偏对照 spec/plan，不要扩大范围。
+
+Vue / Less / CSS 插件
+
+1. package.json 添加依赖：vite, @vitejs/plugin-vue（若未加）
+
+2. app/vite/config/vite.base.js 补充：
+   - plugins: [vue(), xenoTplPlugin()]
+   - css.preprocessorOptions.less 与 webpack less-loader 行为一致
+
+3. app/vite/plugins/xeno-tpl-plugin.js 保持最小插件：
+   - name: 'xeno-tpl-plugin'
+   - configureServer / generateBundle 先空实现 return
+
+### 6.
+【implement · T2 · 切到 Vite】
+先读 sdd/part1-vite/spec.md、plan.md、tasks.md。
+只做任务板第二行里这一步。下面是施工单，正文不改。走偏对照 spec/plan，不要扩大范围。
+
+frontendBuild 切换到 Vite
+
+1. 修改 index.js：
+   - FEBuildDev 改为 require('./app/vite/dev.js')
+   - FEBuildProd 改为 require('./app/vite/prod.js')
+   - serverStart 不动
+
+2. package.json：
+   - dependencies 添加：vite, @vitejs/plugin-vue
+   - webpack 依赖先留着，最后一条任务再删
+
+3. 确保 app/vite/dev.js 和 prod.js 可被 require
+
+
+### 7.
+【implement · T2 · 写开发模板】
+先读 sdd/part1-vite/spec.md、plan.md、tasks.md。
+只做任务板第二行里这一步。下面是施工单，正文不改。走偏对照 spec/plan，不要扩大范围。
+
+xeno-tpl-plugin dev 模式
+
+对照：app/webpack/config/webpack.base.js handleFile + HtmlWebpackPlugin
+
+请实现 app/vite/plugins/xeno-tpl-plugin.js：
+
+configureServer(server) 钩子：
+1. 读取 app/view/entry.tpl 作为母版
+2. 遍历 allEntries（从 vite.base.js 导入）
+3. 为每个 entry 写入 process.cwd()/app/public/dist/{entryName}.tpl
+4. tpl 内容注入（必须使用绝对 URL，对齐 webpack dev publicPath）：
+   - const DEV = 'http://127.0.0.1:9002'
+   - <script type="module" src="${DEV}/@vite/client"></script>
+   - <script type="module" src="${DEV}{entryModulePath}"></script>
+   （entryModulePath 为 vite entry 的 module 路径，如 /app/pages/dashboard/entry.dashboard.js）
+   - 禁止仅用相对路径 /@vite/client（Koa 8090 渲染时会向 8090 请求脚本导致白屏）
+
+5. 在 vite.base.js plugins 数组注册
+
+6. app/vite/dev.js 保持 placeholder。
+   禁止 createServer / listen / close。
+   禁止配 host / 端口 / HMR / cors。
