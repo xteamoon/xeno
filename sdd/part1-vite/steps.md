@@ -284,3 +284,37 @@ dashboard 白屏 + build:prod 失败 + 生产懒加载 404
 - 产物里资源前缀是 /dist/prod/（不是 "/"+）
 - 重启 build:dev 后，9002 返回的 /app/pages/dashboard/router.js 含 export default
 - 8090 /view/dashboard 登录后不白屏
+
+
+### 13.
+【implement · T3 · 回归删 webpack】
+先读 sdd/part1-vite/spec.md、plan.md、tasks.md。
+只做任务板第三行里这一步。下面是施工单，正文不改。走偏对照 spec/plan，不要扩大范围。
+
+Part1 收尾：回归 + 删除 webpack
+
+#### 一、前端工程归位（Part1 最终结构）
+
+Vite 已完全替代 webpack，这次完成目录与依赖收尾：
+
+1. **删除** `app/webpack/` 整个目录（含 config、dev.js、prod.js、libs/）
+   - 不再保留 `webpack_bak/`（对照期已经记过，不必留备份目录）
+   - `app/vite/libs/blank.js` 已存在，勿从 webpack 拷贝
+2. **清理 package.json** 中仅 webpack 使用的依赖，例如：
+   webpack、webpack-dev-middleware、webpack-hot-middleware、webpack-merge、
+   html-webpack-plugin、html-webpack-inject-attributes-plugin、
+   clean-webpack-plugin、css-minimizer-webpack-plugin、
+   directory-named-webpack-plugin、terser-webpack-plugin、
+   babel-loader、happypack、mini-css-extract-plugin 等
+   - 保留 vite、@vitejs/plugin-vue 及业务仍需要的 loader（如 vue-loader 若 prod 仍用）
+3. **确认** `index.js#frontendBuild` 仅指向 `app/vite/dev.js` / `app/vite/prod.js`，无 webpack 引用
+4. **确认 xeno-tpl-plugin**：
+   - dev：configureServer 写入 .tpl，script 为 http://127.0.0.1:9002/... 绝对 URL
+   - prod：generateBundle 写入 /dist/prod/ 相对路径（Koa static 可服务）
+
+#### 二、更新 README
+
+- Vite 版双终端启动说明（build:dev + dev）
+- npm link 流程
+- 与 webpack 1.0 差异对照表（多入口 / tpl / dev 双进程 / frontendBuild API）
+- Part1 完成 checklist

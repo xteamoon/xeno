@@ -267,13 +267,58 @@ const app = serverStart({});
 - config
 
 
-### 前端构建
+### 前端构建（Vite）
 ```javascript
 const { frontendBuild } = require('xeno');
 
-// 编译构建前端工程
+// 编译构建前端工程：local → Vite dev server；production → vite build
 frontendBuild(process.env._ENV);
 ```
+
+构建器在 xeno 内部（`app/vite/`），业务项目**不装 vite、不写 vite 配置**，只调用 `frontendBuild`。
+
+#### 本地开发：双终端
+
+在**业务项目根目录**开两个终端（业务项目先按上文「本地联调（npm link）」链接 xeno，或在 `package.json` 里写 `"xeno": "file:../xeno"`）：
+
+| 终端 | 命令（示例） | 作用 |
+|------|------|------|
+| 1 | `npm run build:dev`（`_ENV=local node build.js`） | 启动 Vite dev server **:9002**，出脚本 + HMR；启动时把 `app/public/dist/*.tpl` 写成指向 9002 的 dev 版 |
+| 2 | `npm run dev`（`_ENV=local PORT=8090 nodemon ./server.js`） | 启动 Koa **:8090**，渲染 `.tpl` 页面 |
+
+浏览器访问 8090，例如 `http://127.0.0.1:8090/view/project-list`。dashboard 需带子路由和项目参数，如 `/view/dashboard/schema?proj_key=jd&key=product`。
+
+- 9002 被占用会直接报错退出（`strictPort`），不会换端口，避免 tpl 与实际端口不一致
+- 跑过 `build:prod` 后 tpl 会变成生产版，回到开发前重启一次 `build:dev`
+
+#### 生产构建
+
+```bash
+npm run build:prod   # _ENV=production node build.js
+```
+
+产物在业务项目 `app/public/dist/prod/{js,css,assets}/`，tpl 写到 `app/public/dist/{entryName}.tpl`，资源路径前缀 `/dist/prod/`（Koa static 直接服务 `app/public`）。
+
+#### 与 webpack（1.0）对照
+
+| 项 | webpack 1.0 | Vite（Part1） |
+|------|------|------|
+| 多入口 | glob 扫 `entry.*.js` → `entry` | 同样扫框架 + 业务两棵树 → `build.rollupOptions.input` |
+| alias | `$xeno*` / `$business*`，缺失 fallback `libs/blank.js` | key 一字不差；fallback `app/vite/libs/blank.js`；新增 `dedupe: ['vue', 'element-plus']` |
+| tpl | HtmlWebpackPlugin 注入 bundle | 自研 `xeno-tpl-plugin`：dev 写 9002 绝对 URL（`@vite/client` + 入口），prod 写 `/dist/prod/` 产物 |
+| dev 双进程 | Express :9002 + dev/hot middleware | `vite.createServer` :9002，原生 ESM + HMR |
+| 生产产物 | `js/[name]_[chunkhash].bundle.js`、`css/` | `js/[name]-[hash].js`、`css/`，`manualChunks` 拆 vendor / common |
+| CommonJS | 可混用 `require` / `module.exports` | 框架页面改为 `import`；业务扩展文件的 `module.exports = X` 由 `xeno-cjs-plugin` 转为 `export default` |
+| 全局注入 | ProvidePlugin（`Vue` / `axios` / `_`） | 无，需显式 `import` |
+| `frontendBuild` API | `frontendBuild(env)` | 不变 |
+
+#### Part1 完成 checklist
+
+- [ ] 9002：`curl http://127.0.0.1:9002/@vite/client` 返回 200，改 `.vue` 终端出现 `hmr update`
+- [ ] 8090：dashboard 登录后增删改查全链路正常，控制台无报错
+- [ ] `npm run build:prod` 成功，tpl 引用的文件都存在
+- [ ] 业务项目 `build.js` 与业务页 `import` 路径零改
+- [x] `app/webpack/` 与 webpack 依赖已删除
 
 
 ### 自定义页面扩展
