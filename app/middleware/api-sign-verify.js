@@ -6,7 +6,7 @@ const md5 = require('md5');
 module.exports = (app) => {
 	return async (ctx, next) => {
     // 校验白名单
-    if (app.config?.apiSignVerify.whiteList.includes(ctx.path)) {
+    if (app.config?.apiSignVerify?.whiteList?.includes(ctx.path)) {
       return await next();
     }
 

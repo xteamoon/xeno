@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "lint": "eslint --quiet --ext js,vue .",
-    "test": "_ENV='local' mocha 'test/**/*.js'"
+    "test": "_ENV='local' PORT=0 mocha --exit 'test/**/*.js'"
   },
   "author": "tz <xteamoon.ai@gmail.com>",
   "license": "ISC",

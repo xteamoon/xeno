@@ -68,10 +68,13 @@ module.exports = {
 		xenoMiddleware(app);
 		console.log(`-- [start] load global xeno middleware done --`);
 
-		// 注册业务全局中间件
+		// 注册业务全局中间件（cwd 就是 xeno 本身时与上面是同一个文件，跳过避免重复注册）
 		try {
-			require(`${app.businessPath}${sep}middleware.js`)(app);
-			console.log(`-- [start] load global business middleware done --`);
+			const businessMiddlewarePath = path.resolve(app.businessPath, `.${sep}middleware.js`);
+			if (businessMiddlewarePath !== xenoMiddlewarePath) {
+				require(businessMiddlewarePath)(app);
+				console.log(`-- [start] load global business middleware done --`);
+			}
 		} catch(e) {
 			console.log('[exception] there is no global business middleware file.')
 		}
