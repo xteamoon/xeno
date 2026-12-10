@@ -10,7 +10,9 @@
 | Part | 目录 |
 |------|------|
 | Vite | part1-vite/ |
-| Nest | part2-nest/ |
+| TypeScript | part2-ts/ |
 | Agent | part3-agent/ |
+
+> 原「Part2 · Nest」已取消：服务端保持 Koa，Part2 改为 JavaScript → TypeScript（Node 原生类型剥离），Part3 在其之上只做 Agent。
 
 真源在本仓库。vibe 和 spec 打架，听这些 Markdown。
