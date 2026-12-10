@@ -1,30 +1,30 @@
-const Koa = require('koa');
-const path = require('path');
-const { sep } = path; // 兼容不同操作系统上的斜杠
+import path from 'node:path';
+import Koa from 'koa';
 
-// env 已迁移为 TS（ESM），require 拿到命名空间，取 default
-const env = require('./utils/env.ts').default;
+import env from './utils/env.ts';
+import loadModule, { resolveModuleFile } from './utils/load-module.ts';
+import middlewareLoader from './loader/middleware.ts';
+import routerSchemaLoader from './loader/router-schema.ts';
+import routerLoader from './loader/router.ts';
+import controllerLoader from './loader/controller.ts';
+import serviceLoader from './loader/service.ts';
+import configLoader from './loader/config.ts';
+import extendLoader from './loader/extend.ts';
+import xenoMiddleware from '../app/middleware.ts';
+import type { XenoApp, XenoOptions, AppFactory } from '../types/app.ts';
 
-const middlewareLoader = require('./loader/middleware');
-const routerSchemaLoader = require('./loader/router-schema');
-const routerLoader = require('./loader/router');
-const controllerLoader = require('./loader/controller');
-const serviceLoader = require('./loader/service');
-const configLoader = require('./loader/config');
-const extendLoader = require('./loader/extend');
-
-module.exports = {
+export default {
 	/**
 	 * 启动项目
 	 * @params options 项目配置
-	   options = { 
+	   options = {
 	     name // 项目名称
 	     homePath // 项目首页
 	   }
 	 */
-	start(options = {}) {
-		// koa 实例
-		const app = new Koa();
+	start(options: XenoOptions = {}): XenoApp {
+		// koa 实例（各 loader 依次挂载属性）
+		const app = new Koa() as unknown as XenoApp;
 
 		// 应用配置
 		app.options = options;
@@ -33,7 +33,7 @@ module.exports = {
 		app.baseDir = process.cwd();
 
 		// 业务文件路径
-		app.businessPath = path.resolve(app.baseDir, `.${sep}app`); 
+		app.businessPath = path.resolve(app.baseDir, './app');
 
 		// 初始化环境配置
 		app.env = env();
@@ -64,23 +64,25 @@ module.exports = {
 		console.log(`-- [start] load extend done --`);
 
 		// 注册 xeno 全局中间件
-		const xenoMiddlewarePath = path.resolve(__dirname, `..${sep}app${sep}middleware.js`);
-		const xenoMiddleware = require(xenoMiddlewarePath);
 		xenoMiddleware(app);
 		console.log(`-- [start] load global xeno middleware done --`);
 
 		// 注册业务全局中间件（cwd 就是 xeno 本身时与上面是同一个文件，跳过避免重复注册）
+		const xenoAppPath = path.resolve(import.meta.dirname, '../app');
 		try {
-			const businessMiddlewarePath = path.resolve(app.businessPath, `.${sep}middleware.js`);
-			if (businessMiddlewarePath !== xenoMiddlewarePath) {
-				require(businessMiddlewarePath)(app);
+			if (path.resolve(app.businessPath) !== xenoAppPath) {
+				const businessMiddleware = resolveModuleFile(path.resolve(app.businessPath, './middleware'));
+				if (!businessMiddleware) {
+					throw new Error('business middleware not found');
+				}
+				loadModule<AppFactory<void>>(businessMiddleware)(app);
 				console.log(`-- [start] load global business middleware done --`);
 			}
-		} catch(e) {
-			console.log('[exception] there is no global business middleware file.')
+		} catch {
+			console.log('[exception] there is no global business middleware file.');
 		}
 
-		// 注册路由	
+		// 注册路由
 		routerLoader(app);
 		console.log(`-- [start] load router done --`);
 
@@ -88,12 +90,12 @@ module.exports = {
 		try {
 			const port = process.env.PORT || 8090;
 			const host = process.env.IP || '0.0.0.0';
-			app.listen(port, host);
+			app.listen(Number(port), host);
 			console.log(`Server runnin on port: ${port}`);
-		} catch(e) {
+		} catch (e) {
 			console.error(e);
 		}
 
 		return app;
 	}
-}
+};
