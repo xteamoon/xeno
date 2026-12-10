@@ -1,14 +1,23 @@
+import type { Middleware } from 'koa';
+import type { XenoApp } from '../../types/app.ts';
+
+interface ErrorLike {
+	status?: number;
+	message?: string;
+	detail?: unknown;
+}
+
 /**
  * 运行时异常错误处理，兜底所有异常
  * @param {[object]} app koa 实例
  */
-module.exports = (app) => {
+export default (app: XenoApp): Middleware => {
 	return async (ctx, next) => {
 		try {
- 			await next();
-		} catch(err) {
+			await next();
+		} catch (err) {
 			// 异常处理
-			const { status, message, detail } = err;
+			const { status, message, detail } = (err ?? {}) as ErrorLike;
 
 			app.logger.info(JSON.stringify(err));
 			app.logger.error('[-- exception --]:', err);
@@ -25,10 +34,10 @@ module.exports = (app) => {
 				succes: false,
 				code: 50000,
 				message: '网络异常 请稍后重试'
-			}
+			};
 
 			ctx.status = 200;
 			ctx.body = resBody;
 		}
-	}
-}
+	};
+};

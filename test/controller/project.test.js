@@ -1,7 +1,7 @@
 const assert = require('assert');
 const supertest = require('supertest');
 const md5 = require('md5');
-const xenoCore = require('../../xeno-core');
+const xenoCore = require('../../xeno-core/index.ts').default;
 
 const signKey = 'klx05hb3n1c9ujp8uhxbs2ikkiowp212';
 const st = Date.now();
@@ -15,7 +15,7 @@ describe('测试 project 相关接口', function() {
 
 	it('启动服务', async () => {
 		const app = await xenoCore.start();
-		modelList = require('../../model/index.js')(app);
+		modelList = require('../../model/index.ts').default(app);
 		modelList.forEach(modelItem => {
 			const { project } = modelItem;
 			for (const pKey in project) {

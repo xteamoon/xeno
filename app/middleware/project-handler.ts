@@ -1,7 +1,10 @@
-/** 
+import type { Middleware } from 'koa';
+import type { XenoApp } from '../../types/app.ts';
+
+/**
  * projectHandler 相关项目处理内容
  */
-module.exports = (app) => {
+export default (app: XenoApp): Middleware => {
 	return async (ctx, next) => {
 		// 只对 业务API 进行 proj_key 处理
 		if (ctx.path.indexOf('/api/proj/') < 0) {
@@ -9,7 +12,7 @@ module.exports = (app) => {
 		}
 
 		// 获取 projKey
-		const { proj_key: projKey } = ctx.request.headers;
+		const projKey = ctx.request.headers.proj_key as string | undefined;
 
 		if (!projKey) {
 			ctx.status = 200;
@@ -24,5 +27,5 @@ module.exports = (app) => {
 		ctx.projKey = projKey;
 
 		await next();
-	}
-}
+	};
+};

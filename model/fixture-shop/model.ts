@@ -1,5 +1,5 @@
 // 测试 fixture：仅在 xeno 仓库内跑 npm test 时被加载（cwd = xeno），不随包发布
-module.exports = {
+export default {
 	mode: 'dashboard',
 	name: '测试商城',
 	desc: 'xeno 单测用 model',

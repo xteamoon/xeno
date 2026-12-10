@@ -1,11 +1,12 @@
-const log4js = require('log4js');
+import log4js from 'log4js';
+import type { XenoApp, XenoLogger } from '../../types/app.ts';
 
 /**
  * 日志工具
  * 外部调用 app.logger.info app.logger.error
  */
-module.exports = (app) => {
-	let logger;
+export default (app: XenoApp): XenoLogger => {
+	let logger: XenoLogger;
 
 	if (app.env.isLocal()) {
 		// 打印在控制台即可
@@ -35,4 +36,4 @@ module.exports = (app) => {
 	}
 
 	return logger;
-}
+};

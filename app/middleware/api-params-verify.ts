@@ -1,11 +1,15 @@
-const Ajv = require('ajv');
+import Ajv from 'ajv';
+import type { Middleware } from 'koa';
+import type { RouterContext } from 'koa-router';
+import type { XenoApp } from '../../types/app.ts';
+
 const ajv = new Ajv();
 
 /**
  * API 参数校验
  */
-module.exports = (app) => {
-  const $schema = 'http://json-schema.org/draft-07/schema#';
+export default (app: XenoApp): Middleware => {
+	const $schema = 'http://json-schema.org/draft-07/schema#';
 	return async (ctx, next) => {
 		// 只对 API 参数校验
 		if (ctx.path.indexOf('/api/') < 0) {
@@ -14,7 +18,8 @@ module.exports = (app) => {
 
 		// 获取请求参数
 		const { body, query, headers } = ctx.request;
-		const { params, path, method } = ctx;
+		const { params } = ctx as unknown as Partial<RouterContext>;
+		const { path, method } = ctx;
 
 		app.logger.info(`[${method} ${path}] body: ${JSON.stringify(body)}`);
 		app.logger.info(`[${method} ${path}] query: ${JSON.stringify(query)}`);
@@ -27,10 +32,10 @@ module.exports = (app) => {
 			return await next();
 		}
 
-		let valid = true;
+		let valid: boolean | PromiseLike<unknown> = true;
 
 		// ajv 校验器
-		let validate;
+		let validate: Ajv.ValidateFunction | undefined;
 
 		// 校验 headers
 		if (valid && headers && schema.headers) {
@@ -64,12 +69,12 @@ module.exports = (app) => {
 			ctx.status = 200;
 			ctx.body = {
 				success: false,
-				message: `request validate fail: ${ajv.errorsText(validate.errors)}`,
+				message: `request validate fail: ${ajv.errorsText(validate?.errors)}`,
 				code: 442
-			}
-			return;	
+			};
+			return;
 		}
 
 		await next();
-	}
-}
+	};
+};

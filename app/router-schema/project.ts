@@ -1,4 +1,6 @@
-module.exports = {
+import type { RouterSchemaMap } from '../../types/app.ts';
+
+const schema: RouterSchemaMap = {
 	'/api/project': {
 		get: {
 			query: {
@@ -27,4 +29,5 @@ module.exports = {
 	'/api/project/model_list': {
 		get: {}
 	}
-}
+};
+export default schema;

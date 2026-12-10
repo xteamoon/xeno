@@ -1,16 +1,22 @@
-module.exports = (app) => {
-	const BaseController = require('./base')(app);
+import type { Context } from 'koa';
+import baseControllerFactory from './base.ts';
+import type projectServiceFactory from '../service/project.ts';
+import type { XenoApp } from '../../types/app.ts';
+
+type ProjectService = InstanceType<ReturnType<typeof projectServiceFactory>>;
+
+export default (app: XenoApp) => {
+	const BaseController = baseControllerFactory(app);
+	const getProjectService = () => app.service.project as ProjectService;
+
 	return class ProjectController extends BaseController {
 		/**
 		 * 根据 proj_key 获取项目配置
 		 */
-		get(ctx) {
-			const {
-				proj_key: projKey
-			} = ctx.request.query;
+		get(ctx: Context): void {
+			const projKey = ctx.request.query.proj_key as string | undefined;
 
-			const { project: projectService } = app.service;
-			const projConfg = projectService.get(projKey);
+			const projConfg = getProjectService().get(projKey);
 
 			if (!projConfg) {
 				this.fail(ctx, '获取项目异常', 50000);
@@ -23,13 +29,10 @@ module.exports = (app) => {
 		/**
 		 * 获取当前 projectKey 对应模型下的项目列表（如果无 projKey，全量获取）
 		 */
-		getList(ctx) {
-			const {
-				proj_key: projKey
-			} = ctx.request.query;
+		getList(ctx: Context): void {
+			const projKey = ctx.request.query.proj_key as string | undefined;
 
-			const { project: projectService } = app.service;
-			const projectList = projectService.getList({ projKey });
+			const projectList = getProjectService().getList({ projKey });
 
 			// 构造关键数据 list
 			const dtoProjectList = projectList.map(item => {
@@ -43,12 +46,11 @@ module.exports = (app) => {
 		/**
 		 * 获取所有模型鱼项目的结构化数据
 		 */
-		async getModelList(ctx) {
-			const { project: projectService } = app.service;
-			const modelList = await projectService.getModelList();
+		async getModelList(ctx: Context): Promise<void> {
+			const modelList = await getProjectService().getModelList();
 
 			// 构造返回结果，只返回关键数据
-			const dtoModelList = modelList.reduce((preList, item) => {
+			const dtoModelList = modelList.reduce<unknown[]>((preList, item) => {
 				const { model, project } = item;
 
 				// 构造 model 关键数据
@@ -56,7 +58,7 @@ module.exports = (app) => {
 				const dtoModel = { key, name, desc };
 
 				// 构造 project 关键数据
-				const dtoProject = Object.keys(project).reduce((preObj, projKey) => {
+				const dtoProject = Object.keys(project).reduce<Record<string, unknown>>((preObj, projKey) => {
 					const { key, name, desc, homePage } = project[projKey];
 					preObj[projKey] = { key, name, desc, homePage };
 					return preObj;
@@ -73,5 +75,5 @@ module.exports = (app) => {
 
 			this.success(ctx, dtoModelList);
 		}
-	}
-}
+	};
+};

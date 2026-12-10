@@ -1,4 +1,10 @@
-module.exports = (app) => class BaseController {
+import type { Context } from 'koa';
+import type { XenoApp } from '../../types/app.ts';
+
+export default (app: XenoApp) => class BaseController {
+	app: XenoApp;
+	config: XenoApp['config'];
+
 	/**
 	 * controller 基类
 	 * 统一收拢 controller 相关的公共方法
@@ -14,13 +20,13 @@ module.exports = (app) => class BaseController {
 	 * @params {object} data 核心数据
 	 * @params {object} metadata 附加数据
 	 */
-	success(ctx, data = {}, metadata = {}) {
+	success(ctx: Context, data: unknown = {}, metadata: unknown = {}): void {
 		ctx.status = 200;
 		ctx.body = {
 			success: true,
 			data,
 			metadata
-		}
+		};
 	}
 
 	/**
@@ -29,11 +35,11 @@ module.exports = (app) => class BaseController {
 	 * @params {object} message 错误信息
 	 * @params {object} code 错误码
 	 */
-	fail(ctx, message, code) {
+	fail(ctx: Context, message: string, code: number): void {
 		ctx.body = {
 			success: false,
 			message,
 			code
-		}
+		};
 	}
-}
+};
