@@ -2,11 +2,14 @@
   "name": "xeno",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "index.cjs",
   "scripts": {
     "lint": "eslint --quiet .",
     "test": "_ENV='local' PORT=0 mocha --exit 'test/**/*.js'",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "verify:pack": "bash scripts/verify-pack.sh"
   },
   "author": "tz <xteamoon.ai@gmail.com>",
   "license": "ISC",

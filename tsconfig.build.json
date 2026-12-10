@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "dist",
+    "rootDir": ".",
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": [
+    "xeno.ts",
+    "xeno-core/**/*.ts",
+    "app/**/*.ts",
+    "config/**/*.ts",
+    "model/index.ts",
+    "types/**/*.ts"
+  ],
+  "exclude": ["node_modules", "dist", "app/pages", "app/public", "model/fixture-*", "test"]
+}

@@ -1,4 +1,4 @@
-# 同 .gitignore（存在 .npmignore 时 npm 不再读 .gitignore）
+# 同 .gitignore（存在 .npmignore 时 npm 不再读 .gitignore），但保留 dist：npm 安装后跑编译产物
 node_modules
 config.local.js
 app/public/dist
@@ -6,3 +6,5 @@ logs
 # 不随包发布
 test/
 model/fixture-*
+sdd/
+scripts/
