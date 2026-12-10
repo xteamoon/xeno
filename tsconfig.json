@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "strict": true,
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": false,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": [
+    "xeno-core/**/*.ts",
+    "app/**/*.ts",
+    "config/**/*.ts",
+    "model/**/*.ts",
+    "types/**/*.ts",
+    "xeno.ts"
+  ],
+  "exclude": ["node_modules", "dist", "app/pages", "app/public"]
+}

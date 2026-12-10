@@ -4,8 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "lint": "eslint --quiet --ext js,vue .",
-    "test": "_ENV='local' PORT=0 mocha --exit 'test/**/*.js'"
+    "lint": "eslint --quiet .",
+    "test": "_ENV='local' PORT=0 mocha --exit 'test/**/*.js'",
+    "typecheck": "tsc -p ."
   },
   "author": "tz <xteamoon.ai@gmail.com>",
   "license": "ISC",
@@ -46,20 +47,32 @@
     "vuex": "^4.1.0"
   },
   "devDependencies": {
+    "@types/glob": "^7.2.0",
+    "@types/koa": "^2.15.4",
+    "@types/koa-bodyparser": "^4.3.13",
+    "@types/koa-router": "^7.4.10",
+    "@types/koa-static": "^4.0.4",
+    "@types/lodash": "^4.17.28",
+    "@types/md5": "^2.3.6",
+    "@types/node": "^24.19.5",
+    "@types/superagent": "^8.1.11",
     "assert": "^2.0.0",
-    "babel-eslint": "^10.0.2",
-    "eslint": "^7.32.0",
+    "eslint": "~9.39.5",
     "eslint-plugin-import": "^2.28.1",
-    "eslint-plugin-vue": "^9.17.0",
+    "eslint-plugin-vue": "^10.13.0",
     "ghooks": "~1.0.3",
+    "globals": "^17.15.0",
     "mocha": "^6.1.4",
     "supertest": "^4.0.2",
-    "validate-commit-msg": "~2.14.0"
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "validate-commit-msg": "~2.14.0",
+    "vue-eslint-parser": "^10.5.1"
   },
   "config": {
     "ghooks": {
       "commit-msg": "validate-commit-msg",
-      "pre-commit": "npm run lint"
+      "pre-commit": "npm run lint && npm run typecheck"
     }
   }
 }

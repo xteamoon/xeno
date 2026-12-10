@@ -2,7 +2,8 @@ const Koa = require('koa');
 const path = require('path');
 const { sep } = path; // 兼容不同操作系统上的斜杠
 
-const env = require('./env');
+// env 已迁移为 TS（ESM），require 拿到命名空间，取 default
+const env = require('./utils/env.ts').default;
 
 const middlewareLoader = require('./loader/middleware');
 const routerSchemaLoader = require('./loader/router-schema');
