@@ -1,0 +1,8 @@
+# 同 .gitignore（存在 .npmignore 时 npm 不再读 .gitignore）
+node_modules
+config.local.js
+app/public/dist
+logs
+# 不随包发布
+test/
+model/fixture-*
