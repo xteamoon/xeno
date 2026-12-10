@@ -2,7 +2,7 @@ const assert = require('assert');
 
 // frontendBuild 配置冒烟：只解析 vite 基础配置，不起服务、不构建
 describe('frontendBuild vite 基础配置', function() {
-	const { allEntries, baseConfig } = require('../../app/vite/config/vite.base.js');
+	const { allEntries, baseConfig } = require('../../app/vite/config/vite.base.ts');
 
 	it('扫描到框架入口 entry.dashboard', () => {
 		assert(allEntries['entry.dashboard']);
