@@ -27,6 +27,10 @@
 | 无扩展名 `require('./x')` 找 `.ts` | 找不到 → JS 引用 TS 也必须写 `.ts` 扩展名 |
 | `allowJs` 编译 | 旧 JS 一并输出到 `dist`，且 JS 里的 `require('./x.ts')` 被改写为 `./x.js` → `dist` 是完整可运行的代码树 |
 | `prepack` 编译 + 入口桥 | `npm pack` 安装、`file:` 链接、源码直跑三种方式均通过 |
+| 动态 `import('./x.ts')` | **tsc 不改写**（只改写静态 import）→ `dist` 里仍是 `.ts` 而报错；相对路径动态 import 一律用 `CODE_EXT` 拼扩展名（`xeno-core/utils/code-ext.ts`） |
+| `require()` 加载含顶层 `await` 的 ESM | `ERR_REQUIRE_ASYNC_MODULE` → 被 loader 加载的框架 / 业务模块禁止顶层 await |
+| 只为懒加载 Vite 改成静态 import | 业务 `serverStart` 启动多 ~270ms 且加载整个 vite → 构建层保持函数内动态加载 |
+| npm 安装后 `manualChunks` 的 `/node_modules/` 判断 | 框架 pages 也在 `node_modules/xeno` 下，被整体归入 vendor（Part1 起就存在，`file:` 链接时不暴露）→ vendor 规则排除框架 pages |
 | ESLint 9 flat config 迁移现有规则 | 旧代码仅多 3 条 `catch (e)` 报错，设 `caughtErrors: 'none'` 后为 0 |
 
 ## 关键决策
@@ -81,7 +85,7 @@
 - typescript ~5.9.3（typescript-eslint 8 支持到 <6.1）、@types/node ^24
 - ESLint 9 flat config：eslint ~9.39、typescript-eslint ^8.75、eslint-plugin-vue ^10.13、vue-eslint-parser ^10.5、globals ^17；删除 eslint 7、babel-eslint、`.eslintrc`、`.eslintignore`
 - 规则逐条迁移；删除未安装插件的 `jsdoc/*`；`no-unused-vars` 加 `caughtErrors: 'none'`
-- pre-commit：`npm run lint && npm run typecheck`
+- pre-commit：`npm run lint && npm run typecheck`（simple-git-hooks，见「实施记录」）
 - 测试文件保持 JS（mocha 直接 require 迁移后的 `.ts`）
 
 ## 迁移顺序（叶子 → 核心）
@@ -103,6 +107,7 @@
 | `bin/*.cjs`（Part3 起） | CLI 入口桥，规则同 `index.cjs` |
 | `test/**/*.js` | 测试保持 JS |
 | `app/pages/**/*.js`、`*.vue` | 前端页面，本 Part 不转 |
+| `app/vite/libs/blank.js` | 被浏览器加载的 alias 兜底模块（ESM），属非代码资源 |
 
 ## 风险
 
@@ -113,3 +118,11 @@
 | loader 先于业务层迁移前，`.ts` 被旧 loader 当函数调用 | T4 先迁 loader，T5 才转业务层 |
 | 测试覆盖薄（目前 7 个用例） | T1 先补基线；每个任务的验收包含 elpis-demo 手工回归 |
 | 业务 `require('xeno')` 拿到 ESM 命名空间 | 入口桥保持 CJS，导出普通对象 |
+
+## 实施记录
+
+- 2026-12-10：T3–T7 一次完成，直接落到 T7 最终状态（根 `"type": "module"`，未经过各目录 `{"type":"module"}` 标记的中间态）。最终结构与本方案一致。
+- 新增约束见「已实测的前提」最后四行：`CODE_EXT`、禁止顶层 await、构建层懒加载、vendor 拆包排除框架 pages。
+- `app/middleware` 中 bodyParser 原写 `formList: '1000mb'`（拼写错误，从未生效），迁移时按「行为不变」去掉该无效项并加注释；是否改为 `formLimit` 放开表单大小另行决定。
+- `ViewController` 日志里的 params 原取 `ctx.request.params`（恒为 undefined），迁移后改为 `ctx.params`，只影响日志内容。
+- 根目录翻转为 `"type": "module"` 后，ghooks 生成的 `.git/hooks/*`（无扩展名的 node 脚本，用 `require`）被当成 ESM 执行而失效，提交时静默跳过 lint / typecheck / 提交信息校验。改用 simple-git-hooks（生成 shell 脚本，配置仍在 `package.json`，`prepare` 时安装）；validate-commit-msg 不传参数，默认读 `.git/COMMIT_EDITMSG`。

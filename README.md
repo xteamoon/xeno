@@ -2,7 +2,7 @@
 
 ## 一个企业级全栈应用框架。
 
-包名：`xeno`，入口为仓库根目录的 `index.js`。
+包名：`xeno`。框架代码为 TypeScript（Node 原生类型剥离运行）；入口桥为根目录 `index.cjs`，公开 API 在 `xeno.ts`。业务项目仍可用 JavaScript，`require('xeno')` 写法不变。
 
 ---
 
@@ -76,8 +76,11 @@ npm unlink
 |------|------|
 | `npm install` | 安装依赖 |
 | `npm link` | 将 `xeno` 注册到全局，供其他项目 `npm link xeno` |
-| `npm run lint` | ESLint 检查（提交前 ghooks 也会跑） |
-| `npm test` | 运行 Mocha 测试（`_ENV=local`） |
+| `npm run lint` | ESLint 9 检查 js / vue / ts（提交前 ghooks 也会跑） |
+| `npm run typecheck` | TypeScript 类型检查（strict，提交前 ghooks 也会跑） |
+| `npm test` | 运行 Mocha 测试（`_ENV=local`，随机端口） |
+| `npm run build` | 编译到 `dist/`（`npm pack` / `npm publish` 前由 `prepack` 自动执行） |
+| `npm run verify:pack` | 打包冒烟：tgz 装进临时空项目，验证 require、serverStart、frontendBuild(production) |
 
 ---
 
@@ -88,6 +91,41 @@ npm unlink
 - `node_modules` — 依赖目录，用 `npm install` 生成
 - `config.local.js` — 本地私有配置，可复制 `config/config.default.js` 思路自行添加
 - `app/public/dist` — 前端构建产物
+- `dist` — 发布编译产物（`npm run build` 生成，随 npm 包发布，不进 Git）
+- `logs` — 非 local 环境的日志落盘目录
+
+---
+
+## TypeScript 开发说明
+
+框架代码直接以 `.ts` 运行（Node ≥ 22.18 / 24 原生类型剥离），开发期没有编译步骤。约定（详见 `sdd/part2-ts/plan.md`）：
+
+- **只写可擦除语法**：不能用 `enum`、`namespace`、装饰器、构造函数参数属性（`npm run typecheck` 会拦）
+- **相对 import 必须带 `.ts` 扩展名**：`import env from './utils/env.ts'`
+- **相对路径的动态 import** 不会被编译改写，必须用 `CODE_EXT` 拼扩展名：
+  ```ts
+  import { CODE_EXT } from '../../xeno-core/utils/code-ext.ts';
+  const mod = await import(`./config/vite.base${CODE_EXT}`) as typeof import('./config/vite.base.ts');
+  ```
+- **路径规则**：代码目录用 `import.meta.dirname` 相对；非代码资源（`app/pages`、`app/view`、`app/public`、`app/vite/libs/blank.js`）用 `PKG_ROOT`（`xeno-core/utils/pkg-root.ts`），否则 `dist/` 下路径会指错
+- **加载业务文件**用 `xeno-core/utils/load-module.ts`：同时支持 `.js` / `.ts`、CommonJS / ESM
+
+### 发布与两种消费方式
+
+| 方式 | 运行的代码 |
+|------|------|
+| 源码 / `file:../xeno` / `npm link` | 直接跑 `.ts` |
+| npm 安装（在 `node_modules` 里） | Node 不剥离 `node_modules` 里的 `.ts`，`index.cjs` 自动改用 `dist/` |
+
+发布前跑 `npm run verify:pack`；`prepack` 会自动编译 `dist/`。
+
+### 业务项目用 TypeScript 写新文件
+
+业务项目可以在 `app/controller`、`app/service`、`app/router` 等目录直接放 `.ts`，和现有 `.js` 混放，loader 会一起加载（同名 `.js` 与 `.ts` 并存会报错）。不需要改业务的 `package.json`。
+
+- 写成 ESM：`export default (app) => ...` 工厂，约定与 `.js` 相同
+- **不要用顶层 `await`**：loader 用 `require()` 加载，含顶层 await 的模块会报 `ERR_REQUIRE_ASYNC_MODULE`
+- 引用 xeno：`import xeno from 'xeno'`，或 `createRequire(import.meta.url)('xeno')`
 
 ---
 
