@@ -1,183 +1,320 @@
 # Part3 plan · Agent Runtime Harness
 
 > 技术方案。回答：怎么拆层、改哪、对照怎么做。
-> 需求见 spec.md，顺序见 tasks.md。前置：Part2（TypeScript）已完成。
+> 需求见 spec.md，顺序见 tasks.md，施工单见 steps.md，原理练习见 learn.md。
+> 前置：Part2（TypeScript）已完成。课程原版施工单（Nest 架构）见 pre-steps.md。
 
 ## 改哪 / 不改哪
 
 | 改 | 不改 |
 |----|------|
-| 新建 `app/ai/` 分层目录（TS，ESM） | `serverStart()` / `frontendBuild()` 签名 |
-| 框架提供 LLM / Agent / 流式协议 / 扫描注册 / Guardrail / Eval CLI | API 路径与返回格式（442 / 445 / 446 / 50000） |
-| `xeno-core` 增加 AI loader（扫描 demo `app/ai/`） | Part1 `.tpl` / 双终端 / 9002 脚本 |
-| demo `app/ai/` 注入 Skill、Agent、Provider、Store、Embedding | 框架 `moduleType` 枚举 |
-| demo `config` 声明 `ai.*`；`sql/` 建表；`mcp/` 示例进程；`eval/` 数据集 | 框架 `app/pages/`（不加 Agent 专用页面或入口） |
-| demo `app/pages/` 下 Chat / Trace / Eval 等 custom 页 | Part2 的路径规则、入口桥、可擦除语法约束 |
+| 新建 `types/ai.d.ts`（契约唯一真源）、`app/ai/` 分层目录（TS，ESM） | `serverStart()` / `frontendBuild()` 签名 |
+| `app/extend/ai.ts`（挂 `app.ai`）、`app/controller/ai.ts`、`app/router/ai.ts`、`app/router-schema/ai.ts` | 现有 API 路径与返回码（442 / 445 / 446 / 50000） |
+| `xeno-core/loader/config.ts`：浅合并 → 深合并（T2） | Part1 `.tpl` / 双终端 / 9002 脚本 |
+| `xeno.ts` 追加导出 `ai.assertions`（T11）；`package.json` 追加 `types` 字段与 LangChain 依赖 | 框架 `moduleType` 枚举、`xeno/app/pages/**` |
+| demo：`app/skills` `app/agents` `app/prompts` `app/llm-providers` `app/eval`、`config` 的 `ai` 段、`data/`、`scripts/eval.js`、Agent 页面与菜单 | Part2 的路径规则、入口桥、可擦除语法约束 |
+
+## 与课程原版（pre-steps.md，Nest）的对照
+
+pre-steps.md 是课程的原版施工单，按 Nest 写的。xeno 在 Part2 决定不用 Nest，所以概念一一翻译成 Koa + 纯 TS：
+
+| 课程原版（Nest） | xeno（Koa + TS） |
+|------|------|
+| `ai.module.ts` / 各 `*.module.ts` 装配 | `app/ai/index.ts` 的 `createAiRuntime(app)`：**组合根**，在一个函数里手动 new 出各层并传依赖 |
+| `ai.controller.ts` | `app/controller/ai.ts` + `app/router/ai.ts` + `app/router-schema/ai.ts`（框架现有约定，loader 自动加载） |
+| `@Injectable` / `ModuleRef` / 注入 token | 构造参数显式传依赖（谁需要什么，在组合根里一眼看见） |
+| `onModuleInit` / `onModuleDestroy` | `app.ai.ready`（Promise，异步初始化如 MCP 连接）/ `app.ai.close()`（关子进程）+ 进程信号钩子 |
+| `ConfigService.get('ai')` | `app.config.ai`（T2 把配置合并改成深合并） |
+| `dist/skills/**/*.skill.js` + `build:modules` | `app/skills/**/*.skill.{js,ts}` 直接加载（Node 原生类型剥离），**无构建** |
+| `promptFile` 路径由扫描器解析 | agent 文件里 `import prompt from '../prompts/x.prompt.ts'`，类型检查覆盖得到 |
+| `execute(input: unknown, ctx: SkillContext)` 逐个标参数 | `const skill: SkillDefinition = { ... }` 整体标注，参数类型自动推断（不标注则 TS7006） |
+| `app/modules/eval/`（Nest module） | demo `app/controller|router|router-schema/eval.js`（Koa 约定） |
+| 预览页放 `complex-view/agent-preview` | demo 页面统一 `app/pages/dashboard/<name>/<name>.vue`（对齐 demo 现有 `todo/todo.vue`） |
+| xeno `npm run build` + `npm link` | xeno 无需 build（`file:` 链接直跑 `.ts`）；发布前 `npm run verify:pack` |
+
+施工单的**业务设计**（契约、配置形状、step 类型、SSE 事件、MCP 协议细节、RAG 旋钮、记忆窗口、断言库）与课程保持一致，方便对照视频学习。
 
 ## 分层
 
 ```
+types/
+  ai.d.ts              Agent 全部契约（纯类型，唯一真源），按任务逐步补充
+  public.d.ts          对外类型入口（package.json "types"），re-export ai.d.ts
 app/ai/
-  llm/          OpenAI 兼容 Provider（fetch，无厂商 SDK）+ Mock Provider + 注册表
-  embedding/    向量化接口（实现由 demo 注入或走同 Provider）
-  store/        Trace / Thread / Checkpoint / 向量索引 — 纯接口 + 内存实现（仅测试）
-  skill/        Skill 声明 defineSkill + 扫描注册
-  tool/         Tool 声明 defineTool + 执行桥（超时、参数校验）
-  mcp/          MCP 客户端：外部进程 tool 与内置 Skill 同形态
-  agent/        Agent 声明 defineAgent：name / tools / skills / subAgents / planner
-  runtime/      Orchestrator：run / stream / step 收集 / 上限 / 取消
-  rag/          检索管线：chunk / embed / search（Store 落库）
-  memory/       Thread + Checkpoint 读写（Store 实现）
-  guardrail/    输入 / 输出 / 工具调用拦截，写 step
-  trace/        runId 级步骤回放（读 Store）
-  eval/         CLI：跑数据集 → pass/fail 报告文件
-  http/         /api/ai/* 的 router / controller / router-schema / SSE 工具
-  index.ts      聚合注册，供 xeno-core AI loader 调用
+  README.md            分层地图：目录 · 职责 · 由哪个任务填
+  index.ts             createAiRuntime(app)：组合根，返回 AiRuntime
+  http/sse.ts          SSE 写出工具（T2）
+  llm/                 LLM 网关 + OpenAI 兼容 Provider + 配置解析（T2）
+  skill/               扫描 demo app/skills，转成 tools 声明（T3）
+  tool/                Tool 注册表 + 内置工具（每个文件一把）（T4，T9 加 retrieve）
+  agent/               扫描 demo app/agents（纯声明）（T4）
+  runtime/             自研 ReAct：planner / executor / orchestrator（T5，T12 起冻结为对照教材）
+  trace/               runId 级步骤记录（旁路，不参与决策）（T5）
+  store/               Trace / Memory / Vector 的 file 参考实现 + 配置解析（T5 / T9 / T10）
+  mcp/                 MCP 客户端（stdio + HTTP）+ 适配成 Tool（T8）
+  embedding/           Embedding 网关 + OpenAI 兼容实现（T9）
+  rag/                 切分 / 灌库 / 检索（T9）
+  memory/              Thread（窗口）+ Checkpoint（持久化）（T10）
+  guardrail/           循环前输入检查（T11）
+  eval/assertions.ts   断言纯函数（T11）
+  lc-lg-runtime/       LangChain Planner + LangGraph 编排（T12，HTTP 生产路径）
+  multi-agent/         子 Agent 作为工具的委派（T13）
+app/extend/ai.ts       app.ai = createAiRuntime(app)
+app/controller/ai.ts   /api/ai/* 控制器
+app/router/ai.ts       /api/ai/* 路由
+app/router-schema/ai.ts  /api/ai/* 参数校验（不合法返回 442）
 ```
 
 ## 三种复用方式
 
 | 方式 | 适用 | 示例 |
 |------|------|------|
-| **扫描注册** | demo 写声明文件，框架启动时扫 | demo `app/ai/skills/*.{js,ts}`、`app/ai/agents/*.{js,ts}`；每个文件 `export default defineSkill({...})` |
-| **接口 + 换实现** | 框架定契约，demo 注入具体实现 | demo `app/ai/store.{js,ts}`、`app/ai/embedding.{js,ts}`、`app/ai/providers/*.{js,ts}`，均导出 `(app) => 实现` 工厂（同 xeno 现有 loader 约定） |
-| **纯框架逻辑** | 与业务无关的编排与协议 | Orchestrator、SSE、Guardrail 钩子、step 形态、Eval CLI |
+| **扫描注册** | demo 写声明文件，框架启动时扫 | `app/skills/*.skill.ts`、`app/agents/*.agent.ts` |
+| **接口 + 换实现** | 框架定契约，demo 用 `use:` 指向自己的实现 | `ai.llm.models.mock.use`、`ai.store.trace.use` |
+| **纯框架逻辑** | 与业务无关的编排与协议 | Orchestrator、SSE、Guardrail 钩子、MCP 客户端、断言库 |
 
-- 声明是普通对象：`defineSkill` / `defineTool` / `defineAgent` 只做类型推导与校验，不用装饰器
-- demo 是 JS 项目也能写：`.js` 用 `module.exports = defineSkill(...)`；要写 `.ts` 时 demo 自己的目录放 `{"type":"module"}` 并配 tsconfig
-- 不需要 `build:modules`：Part2 之后框架 loader 直接加载 `.js` / `.ts`
+`use:` 统一纪律：值是**相对 demo 项目根的文件路径字符串**（如 `'app/llm-providers/mock.provider.ts'`），框架用 `loadModule` 加载，取默认导出的 class，以该配置项为参数 new 出实例。配置里只放数据（字符串、数字、数组、正则），不放 class / 函数，深合并才可预测。
 
-## 框架无状态
+## 装配方式（组合根）
 
-- Trace、记忆、向量索引**一律走 Store 接口**；框架不内置文件路径、SQLite 或 MySQL 表
-- 框架自带的内存 Store **只用于测试**，启动时 demo 未注入 Store 则报错退出（不静默降级到内存）
-- 重启服务：框架零残留；同 `threadId` 上下文仍在 = Store 实现正确，不是框架内存
+- `app/extend/ai.ts`：`export default (app) => createAiRuntime(app)`，extend loader 把返回值挂到 `app.ai`
+- extend 在 config 之后加载，所以 `createAiRuntime` 里能读到 `app.config.ai`
+- **同步部分**（扫描 skill / agent、注册内置工具）在 `createAiRuntime` 里完成；**异步部分**（MCP 连接、启动日志汇总）放进 `app.ai.ready`
+- `app/controller/ai.ts` 每个处理函数先 `await app.ai.ready`；异步初始化失败只记日志，不阻塞服务启动
+- `app.ai.close()`：关闭 MCP 子进程等资源；在 `SIGINT` / `SIGTERM` / `SIGUSR2`（nodemon 重启）时调用，避免残留子进程
+- 依赖方向：`controller → app.ai（组合根暴露的对象）→ 各层`；各层之间只通过构造参数传依赖，**不 import 别的层的单例**
 
-### demo 的 Store 实现
+## 契约文件（types/ai.d.ts）
 
-- 用 demo 已有的 MySQL（`config.db`，xeno 已带 knex + mysql2）
-- 建表 SQL 放 demo `sql/`：`t_ai_trace`、`t_ai_thread`、`t_ai_checkpoint`、`t_ai_chunk`
-- 向量以 JSON 列存储，`search(vector, k)` 在 demo Store 内做余弦相似度（fixture 规模足够）；框架只定接口，换向量库只改 demo
+纯类型，零运行时；自包含（不 import 框架 `.ts` 实现文件，不依赖 demo 没装的类型包）。按任务逐步补：
 
-## 模型接入
+| 任务 | 加入的类型 |
+|------|------|
+| T1 | `SkillContext` · `SkillDefinition` · `AgentDefinition` · `AiRuntime`（最小形状） |
+| T2 | `LlmMessage` · `LlmToolCall` · `LlmToolSpec` · `LlmChatOptions` · `LlmChatResult` · `LlmStreamChunk` · `LlmProvider` · `LlmModelConfig` |
+| T4 | `ToolContext` · `ToolDefinition` · `BuiltinToolFactory` · `ToolInfo` · `AgentInfo` |
+| T5 | `StepType` · `Step` · `RunResult` · `TraceRecord` · `TraceStore` · SSE 事件类型 |
+| T8 | `McpConfig` · `McpServerConfig` |
+| T9 | `EmbeddingProvider` · `VectorRecord` · `VectorHit` · `VectorStore` · `Chunk` · `Chunker` · `RagOptions` |
+| T10 | `MemoryEntry` · `ThreadCheckpoint` · `MemoryStore`；`RunResult.threadId` |
+| T11 | `GuardrailRuleSet` · `GuardrailCheckResult` · `EvalCase` · `EvalSuite` · `AssertSpec` |
+| T13 | `AgentDefinition.agents`；`Step.meta.subRunId` |
 
-- **一份 OpenAI 兼容 Provider** 覆盖大部分厂商（baseURL + apiKey + model 走配置），用原生 `fetch`
-- 选型链：demo `config/config.default.js` → `ai.llm.default`（改一行换厂商仍通）
-- apiKey 只放 demo `config/config.local.js`（已在 `.gitignore`，当前不存在，T2 创建）；日志与 Trace 里脱敏
-- 框架未内置的模型：demo 在 `app/ai/providers/` 实现 `LlmProvider` 并注册
-- **Mock Provider**：按脚本回放固定回复与 tool call，`npm test` 与 `npm run eval` 默认使用，`--live` 才调真实模型
-- Chat 与 Agent 共用 LLM 通路，不另起 HTTP 栈
+xeno 内部 `import type { X } from '../../types/ai.d.ts'`；demo `import type { X } from 'xeno'`（`package.json` 的 `"types": "./types/public.d.ts"`）。已实测：两边 `tsc` 都通过；Node 运行时 `import type` 被整体擦除。
 
-## HTTP 面
+## 配置（demo `config/config.default.js` 的 `ai` 段）
 
-| 路径 | 请求 | 响应 |
-|------|------|------|
-| `POST /api/ai/chat` | `{ input, threadId? }` | `{ output, threadId }` |
-| `POST /api/ai/chat/stream` | 同上 | SSE：`token`… → `done`（同上结构）/ `error` |
-| `GET /api/ai/tool/list` | — | 已注册 Tool（含 MCP tool、Skill） |
-| `GET /api/ai/agent/list` | — | 已注册 Agent（纯声明） |
-| `POST /api/ai/agent/run` | `{ agent, input, threadId? }` | `{ runId, output, steps }` |
-| `POST /api/ai/agent/run/stream` | 同上 | SSE：`step` / `token`… → `done`（与上一行同构）/ `error` |
-| `GET /api/ai/trace` | `?runId=` | `{ runId, agent, status, input, output, steps, startedAt, endedAt }` |
-
-- 每个端点都有 router-schema，参数不合法照常返回 442
-- 鉴权 / 验签与业务 API 同等对待；返回外层沿用 `{ success, code, message, data }`
-
-## Step 形态
-
-```ts
-type StepType = 'llm' | 'skill' | 'tool' | 'mcp' | 'rag' | 'memory'
-              | 'guardrail' | 'delegate' | 'planner' | 'limit';
-
-interface Step {
-  type: StepType;
-  round: number;        // 第几轮（从 1 开始）
-  name: string;         // skill / tool / agent / 规则名
-  agent: string;        // 产生这一步的 agent（多 Agent 时看链路）
-  input?: unknown;      // 已脱敏
-  output?: unknown;     // 已脱敏
-  ms?: number;
-  status?: 'ok' | 'error' | 'blocked';
-  meta?: Record<string, unknown>;  // 如 planner=langchain、node=plan、rag 命中片段与出处
+```js
+ai: {
+  llm: {                                                     // T2
+    default: 'qwen',
+    models: {
+      qwen:     { provider: 'openai-compatible', baseURL: '...', model: '...', apiKey: 'xxxx' },
+      deepseek: { provider: 'openai-compatible', baseURL: '...', model: '...', apiKey: 'xxxx' },
+      mock:     { use: 'app/llm-providers/mock.provider.ts' },
+      local:    { use: 'app/llm-providers/local.provider.ts' },
+    },
+  },
+  tool:      { serviceInvoke: { allow: ['project.getList'] } },                    // T4
+  store: {
+    trace:  { driver: 'file', path: './data/trace' },                                // T5
+    vector: { driver: 'file', path: './data/vector', fixturesPath: './data/fixtures' }, // T9
+    memory: { driver: 'file', path: './data/memory', maxTurns: 20 },                 // T10
+  },
+  mcp:       { enabled: true, servers: [{ name: 'filesystem', command: 'npx', args: [...] }] }, // T8
+  embedding: { default: '...', batchSize: 10, models: { ... } },                     // T9
+  rag:       { chunk: { size: 500, overlap: 80 }, topK: 4, tool: { description: '...' } }, // T9
+  guardrail: { blockedKeywords: [...], blockedPatterns: [/.../i] },                  // T11
+  eval:      { casesGlob: '...', reportPath: './data/eval/report.json', apiBase: '...' }, // T11（框架不读）
+  runtime:   { maxIterations: 5, maxDelegateDepth: 2 },                              // T12 / T13
 }
 ```
 
-- spec 锁定 `type` / `round` / `name` / `agent` 与已有 `type` 取值；其余字段可加不可删
-- Trace `status`：`ok` / `error` / `aborted` / `limited`
+- **深合并**（T2）：框架 default → demo default → demo `config.<env>.js`。普通对象递归合并，深度不限；数组、正则、函数、class 实例整体替换；不修改入参
+- `config.local.js` 与 default **同一套结构**，只沿原路径覆盖 `apiKey`（如 `ai.llm.models.qwen.apiKey`）；不另起 keys 表、不用 `apiKeyRef` 间接引用
+- 每层一个 `internal/load-*-config.ts` 负责读本层配置、给默认值、报明确错误；其他文件不直接翻 `app.config.ai`
 
-## 流式协议
+## 模型接入
 
-- 传输：`POST` + `Content-Type: text/event-stream`；事件 `step` / `token` / `done` / `error`
-- `done` payload 与 JSON 端点同构；`error` payload `{ runId, code, message }`，Trace 记 `error`
-- 前端必须用 `fetch` + `ReadableStream`：`EventSource` 只能 GET 且不能带 `s_t` / `s_sign` 签名头
-- 流式 fetch 工具放 demo `app/pages/` 下（复用 curl.js 的签名逻辑），框架 `app/pages/` 不新增
-- Koa 侧：`ctx.respond` 交给 PassThrough 流，关闭压缩与缓冲；客户端断开 → `AbortSignal` 传给 Orchestrator，Trace 记 `aborted`
+- 框架只有**一份** `openai-compatible` Provider：`POST {baseURL}/chat/completions`，覆盖大部分厂商；源码里不出现任何厂商名
+- 选型：`ai.llm.default`，改一行换模型；请求可用 `options.model` 指定别的模型名
+- `apiKey` 缺失或仍是占位 `'xxxx'` → 抛明确错误（指出该填哪个配置路径），不静默发请求
+- 框架没有的协议：demo 在 `app/llm-providers/` 实现 `LlmProvider`，用 `use:` 接入（mock / local 都走这条）
+- Provider 两个方法：`chat()` 非流式；`stream()` 流式，产出文本增量与 tool_calls 增量（按 index 拼接），UTF-8 跨块安全
 
-## Agent 执行
+## HTTP 面
 
-- **Agent** = 声明（可用哪些 Skill / Tool / 子 Agent、planner），**不含**执行逻辑
-- **Orchestrator** = 唯一执行入口：选 Agent → 调 LLM → 解析 tool call → 调 Skill / Tool / MCP → Guardrail → 写 steps → 汇总 output
-- 上限（`ai.runtime`，demo 可覆盖）：`maxRounds: 8`、`toolTimeoutMs: 30000`、`maxDelegateDepth: 2`、`maxTokens`；触发时追加 `limit` step 并以 `limited` 结束，不抛裸异常
-- Agent 只能调用声明里列出的 Tool / Skill；越权调用记 `guardrail` step 并拒绝
-- planner：`native`（默认）/ `langchain` / `langgraph`（T12），都是 Orchestrator 内的可替换策略，产出同一种 steps
+| 方法 · 路径 | 任务 | 请求体 | 响应 `data` |
+|------|------|------|------|
+| `POST /api/ai/chat` | T2 | `{ message }` | `{ output, model }` |
+| `POST /api/ai/chat/stream` | T2 | 同上 | SSE：`delta` … → `done`（= 上一行的完整响应体）/ `error` |
+| `POST /api/ai/skill/:name/invoke` | T3 | skill 的 input | `execute` 返回值 |
+| `GET /api/ai/tool/list` | T4 | — | `ToolInfo[]`（`name` · `description` · `inputSchema` · `source`） |
+| `GET /api/ai/agent/list` | T4 | — | `AgentInfo[]` |
+| `POST /api/ai/agent/run` | T5 | `{ agent, input, threadId? }` | `{ runId, output, steps }`（T10 起含 `threadId`） |
+| `POST /api/ai/agent/run/stream` | T5 | 同上 | SSE：`delta` / `step` … → `done`（= 上一行的完整响应体）/ `error` |
+| `GET /api/ai/trace/:runId` | T5 | — | `TraceRecord` |
+| `POST /api/ai/rag/ingest` | T9 | `{ path? }` | `{ ingested, chunks }` |
+| `GET /api/ai/agent/graph` | T12 | — | `{ nodes, edges }` |
 
-## 鉴权与 curl 验收
+- 外层沿用 `{ success, code, message, data }`；全部经登录 + 验签
+- 业务码：442 参数不合法（router-schema 或 skill / tool 的 inputSchema）· 40401 skill 不存在 · 40402 agent 不存在 · 40403 trace 不存在 · 50000 其他（含模型调用失败，message 不得含 apiKey）
+- 每个端点都在 `app/router-schema/ai.ts` 有 schema
 
-- 任务板的 curl 验收需要先登录：demo `scripts/ai-curl.sh`
-  - `POST /api/auth/login`（`{ username, password }`）拿 cookie `token`
-  - 按 `api-sign-verify` 计算 `s_t` / `s_sign`，带 cookie 与签名调 `/api/ai/*`
-- 账号从环境变量读取，不写进脚本
+## Step 与 SSE
+
+```ts
+type StepType = 'plan' | 'skill' | 'tool' | 'observe' | 'final' | 'guardrail' | 'delegate';
+
+interface Step {
+  type: StepType;
+  round: number;                          // ReAct 第几轮，从 1 开始
+  name: string;                           // plan / final: 'llm'；skill / tool: 名字；observe: 对应工具名；guardrail: 规则；delegate: 子 agent
+  agent: string;                          // 产生这一步的 agent（多 Agent 时区分）
+  input?: unknown;                        // 已脱敏
+  output?: unknown;                       // 已截断（约 2KB），完整内容只在 messages 里
+  source?: 'builtin' | 'mcp' | 'agent';   // tool / delegate 才有
+  status?: 'ok' | 'error' | 'blocked' | 'limited';
+  ms?: number;
+  at: number;                             // 毫秒时间戳
+  planner?: 'native' | 'langchain';       // T12
+  node?: 'plan' | 'execute' | 'observe';  // T12
+  meta?: Record<string, unknown>;         // 如 subRunId（T13）
+}
+```
+
+SSE 格式（每个事件以空行结束）：
+
+```
+event: step
+data: {"type":"skill","round":1,"name":"project-query",...}
+
+event: delta
+data: {"text":"jd 项目的首页是"}
+
+event: done
+data: {"success":true,"data":{"runId":"...","output":"...","steps":[...]}}
+```
+
+- `delta`：模型文本增量；`step`：每产生一步**立即**推送，不等 done
+- `done` 的 data 与 JSON 端点响应体逐字段一致；`error` 的 data 为 `{ success: false, code, message }`
+- 客户端断开 → `AbortSignal` 传进 Orchestrator，停止后续轮次，Trace 状态记 `aborted`
+- 前端必须用 `fetch` + `ReadableStream` 读：`EventSource` 只能 GET，也带不了 `s_t` / `s_sign` 签名头
+
+## Agent 执行（ReAct，T5 自研）
+
+- **Agent** = 声明（可用哪些 skill / tool / 子 agent、prompt、model），**不含**执行逻辑
+- **Orchestrator** = 唯一执行入口，每轮：
+  1. Guardrail 钩子（T11 前为空）
+  2. **plan**：带上 agent 可用的 tools 声明调 LLM；拿到原始 assistant 消息
+  3. 把 assistant 消息**原样** push 进 messages（含 `tool_calls`）
+  4. 没有 `tool_calls` → **final**，结束
+  5. 有 `tool_calls` → 逐个 **execute**（skill 或 tool）→ push `role: 'tool'` 消息（带 `tool_call_id`），**不用** `user: Observation` 代替 → **observe** step → 下一轮
+- 上限：`MAX_ITERATIONS = 5`（T5 写在 `runtime.types.ts`；T12 的 LangGraph 版改读 `ai.runtime.maxIterations`）。到上限以 `final` step（`status: 'limited'`）结束并给出说明，不抛裸异常
+- Executor：按名找 skill，再找 tool；参数先 `JSON.parse` 再用 ajv 按 `inputSchema` 校验；超时 30 秒；**任何失败都变成结构化 observation**（`{ error: '...' }`）喂回模型，让模型有机会自我纠正
+- skill 与 tool 重名 → 启动报错；agent 只能看到并调用自己声明的 skill / tool（声明外的调用 → observation 报错）
+- Planner 兜底：模型不支持 function calling 时，若回复正文是 `{"action":"tool","name":...,"input":...}` 形状的 JSON，按工具调用处理（演示「原生 tool calling 出现之前怎么做」）
+
+## Store（T5 / T9 / T10）
+
+- 接口在 `ai.d.ts`；框架 `app/ai/store/` 只有 **file 参考实现**：`FileTraceStore`（每个 runId 一个 JSON）、`FileVectorStore`（一个索引文件）、`FileMemoryStore`（每个 threadId 一个 JSON）
+- 路径来自 `ai.store.<kind>.path`（相对 demo 根）；未配置时回落到 `.xeno/<kind>` 并打警告
+- `ai.store.<kind>.use` 存在时加载 demo 自己的实现（如以后换 MySQL），框架实现让位；同一种 Store 不保留空壳第二实现
+- 文件名来自 runId / threadId，先校验 `^[A-Za-z0-9_-]{1,64}$`，防止路径穿越
+
+## MCP（T8）
+
+- 配置 `ai.mcp = { enabled, servers: [...] }`；每个 server 有 `command`（stdio，本地拉起子进程）或 `url`（HTTP，连已运行的远程服务）二选一；都没有 → 丢弃并警告；都有 → 报错，不猜
+- **stdio**：spawn 子进程；**换行分隔的 JSON-RPC**（一行一条，写入末尾 `\n`），**不是** Content-Length 帧；stdout 按行解析，stderr 只打日志
+- **HTTP（Streamable HTTP）**：POST JSON-RPC 到 url，带 `config.headers`，`Accept: application/json, text/event-stream`；`initialize` 响应头有 `mcp-session-id` 就在后续请求回传；响应可能是 JSON，也可能是 SSE（取 `data` 里的 JSON-RPC）；关闭时只断开，**不杀远端**
+- 握手：`initialize`（`protocolVersion: '2025-03-26'`，以服务端返回的版本为准）→ 发 `notifications/initialized`（通知，无 id）→ `tools/list`；调用：`tools/call`
+- 每个 MCP 工具适配成 `ToolDefinition`（`source: 'mcp'`），注册进同一个 Tool 注册表；结果 `{ content: [{ type: 'text', text }], isError }` 归一成文本，`isError` 变 observation 错误
+- 一个 server 失败不影响其他 server 和服务启动；与已有工具重名 → 跳过并警告
+- 不新增 `/api/ai/mcp/*` 端点；Orchestrator / Executor 无 `if (mcp)` 分支
+
+## RAG（T9）
+
+- **Embedding**：`ai.embedding` 与 `ai.llm` 同结构（`default` / `models` / `use:` / local 覆盖 apiKey）；框架只有 openai-compatible 实现（`POST {baseURL}/embeddings`），按 `batchSize` 分批、失败重试 1 次
+- **Chunker**：框架默认按字符窗口切分（`size` / `overlap` 全部来自 `ai.rag.chunk`，函数体里不写死数字）；`ai.rag.chunker.use` 存在时换成 demo 实现
+- **VectorStore**：`clear()` / `upsert(records)` / `query(embedding, topK)`；file 版启动时懒加载、余弦相似度全量比较（fixture 规模足够）
+- **灌库**：`POST /api/ai/rag/ingest { path? }`，默认 `ai.store.vector.fixturesPath`；path 必须在 demo 根目录内；**整库重建**（先 clear），改 `chunk` 一行再灌，切分粒度跟着变
+- **检索**：内置工具 `retrieve`（`source: 'builtin'`），`inputSchema` 只有 `{ query }`，`topK` 由配置决定、不交给模型猜；输出 `hits[]`（`docId` · `text` · `score`）；name / description 可由 `ai.rag.tool` 覆盖
+- 未配置 `ai.embedding` 时不注册 `retrieve`，启动打警告
+
+## Memory（T10）
+
+- **Checkpoint**：`MemoryStore` 按 threadId 持久化对话 turns（只有 user / assistant 文本，**不存** steps）
+- **Thread**：`ensureThread(threadId?)`（有则沿用，无则新建 UUID）；`truncate(messages, maxTurns?)` 滑动窗口 `slice(-N)`，N 是**消息条数**（一条 user、一条 assistant 各算 1），缺省读 `ai.store.memory.maxTurns`，再缺省 20，不允许「没配就不截断」
+- Orchestrator：run 前加载历史 → 截断 → 插在 system 之后、当前 user 之前；run 后追加本轮 user + final 输出 → 截断 → 保存
+- 响应与 `done` 都带 `threadId`
+
+## Guardrail（T11）
+
+- `ai.guardrail = { blockedKeywords: string[], blockedPatterns: (RegExp | string)[] }`，规则全部来自 demo，框架不内置词表
+- 在循环**最前**检查用户输入；不安全 → 写 `guardrail` step（`status: 'blocked'`）、返回拒绝文案，**不调用 LLM**；合同仍是 `runId` / `output` / `steps`
+- 输出侧检查、工具权限细化留作思考题（见 learn.md）
+
+## Eval（T11）
+
+- 框架只给**断言纯函数** `app/ai/eval/assertions.ts`（零 Koa 依赖）：`stepsContain` · `outputNotEmpty` · `guardrailBlocked` · `outputContainsAny` · `runAssertions`；经 `require('xeno').ai.assertions` 导出
+- 跑批是 demo 的 `scripts/eval.js`（纯 node）：登录 → 先灌库 → 逐个 case **打真实 HTTP** `POST /api/ai/agent/run`（不 import Orchestrator，鉴权与参数校验一起被测到）→ 写报告 → 有失败 `exit 1`
+- 断言只断**行为轨迹**（调了哪个工具、有没有被拦截、输出含不含关键词），不断 final 字符串全等
+- 报告写 `ai.eval.reportPath`；demo 自己的业务接口 `GET /api/eval/report` 读报告给页面；框架**没有** `/api/ai/eval`
+
+## LangChain / LangGraph（T12）
+
+- 新目录 `app/ai/lc-lg-runtime/`；`runtime/`（T5 自研 ReAct，含 T10 / T11 的接线）**从 T12 起冻结**，保留为对照教材，正文不再改
+- LangChain 只负责：模型请求封装、`bindTools`、tool_calls 解析（`langchain-planner.ts`，step 标 `planner: 'langchain'`）
+- 工具执行仍走 runtime 的 Executor（校验、超时、错误转 observation 都不变）；`skill-tool.adapter.ts` 把 skill / tool / MCP 工具转成 LangChain 工具
+- LangGraph 负责循环编排：节点 `plan` / `execute` / `observe`，条件边 `plan → execute | END`，回边 `observe → plan`；用 `state.iteration` 对 `ai.runtime.maxIterations` 刹车（不只靠 `recursionLimit`，后者数的是节点访问次数）；每个节点产生的 step 标 `node`
+- 图 `compile` 一次；每次运行的依赖经 `configurable.deps` 传入，节点函数不 import 单例
+- HTTP 的 `agent/run` 与 `agent/run/stream` 切到 `LangGraphOrchestrator`；Guardrail、Memory、Trace 接在与 T5 相同的位置；合同与 SSE 事件名不变；**不留**切换开关
+- LangChain Planner 只支持 `provider: 'openai-compatible'` 的模型；`ai.llm.default` 指向 `use:` 模型时报明确错误
+- `GET /api/ai/agent/graph` 返回节点与边，供学习时对照
+
+## Multi-Agent（T13）
+
+- 模式：**子 Agent 作为工具**（supervisor）。`AgentDefinition.agents?: string[]` 声明可委派的子 agent
+- 框架为每个被引用的子 agent 生成一个委派工具 `delegate_to_<agentName>`（`source: 'agent'`，`inputSchema: { task }`，description 取子 agent 的 description），注册进 Tool 注册表；agent 可用工具 = skills + tools + 子 agent 委派工具
+- 执行委派工具 = 用同一个 Orchestrator 以子 agent 跑一次（新 runId，带 `parentRunId`、深度 +1）；深度超过 `ai.runtime.maxDelegateDepth`（默认 2）→ observation 报错
+- 父 run 记 `delegate` step（`meta.subRunId`）；子 run 的 step 实时转发到同一条 SSE（`step.agent` 为子 agent 名），子 run 有自己的 Trace
+- `runtime/` 仍冻结：类型映射（`source: 'agent'` → `delegate` step）放在 `lc-lg-runtime` 的 execute 节点
 
 ## 前端（elpis-demo）
 
-- Chat / Trace / Eval 页：`moduleType: custom` + `customConfig.path`
-- 组件：`agent-chat`、`tool-call-card` 等放在 demo `app/pages/dashboard/...`
-- 框架 `app/pages/` **不新增** Agent 专用 moduleType、入口或组件
+- 流式请求工具 `app/pages/common/ai-stream.js`：`fetch` + 签名头（算法同 `$xenoCurl`：`md5(signKey_st)`）+ SSE 解析；demo 需 `npm i md5`（demo 的 node_modules 里没有）
+- 组件：`app/pages/widgets/agent-chat/agent-chat.vue`、`app/pages/widgets/tool-call-card/tool-call-card.vue`；直接 import `.vue`，不建 `index.js` 桶文件
+- 页面：`app/pages/dashboard/agent/agent.vue`、`trace/trace.vue`、`eval/eval.vue`（T6 的 `agent-preview` 为临时页，T7 删除）；路由加在 `app/pages/dashboard/router.js`
+- 菜单：新领域 `model/agent/model.js` + 项目 `model/agent/project/lab.js`（Agent 实验室），全部 `moduleType: 'custom'`；页面通过 `useMenuStore().findMenuItem({ key: 'key', value: route.query.key })` 读菜单上的 `agentConfig`（如 `agentName`、`threadEnabled`）
+- 配色：dashboard 是暗色主题。Agent 组件根节点自带一套配色（scoped 定义，浅底深字），不依赖全局主题变量；正文不得是白字、近白字或与 placeholder 同色
+- 浏览器访问 9002 不要走 VS Code 端口转发（Vite 的大量并发模块请求会被转发隧道丢掉），用 SSH 隧道，见 steps.md「验证约定」
 
-## RAG / MCP / Multi-Agent
-
-- RAG：demo `app/ai/rag-fixture/*.md` → chunk → embed → Store；`ai.rag.chunk`（size / overlap）配置切分粒度；回答带出处，`rag` step 的 `meta` 含命中片段
-- MCP：框架 `mcp/` 用 `@modelcontextprotocol/sdk` 做通用客户端；demo `config` 的 `ai.mcp.servers` 声明 `{ name, command, args }`；demo 自带最小 stdio 示例进程 `mcp/demo-server`，不依赖外部安装；外部 tool 在 steps 中与内置 Skill **同形态**（`type: 'mcp'`）
-- Multi-Agent：Orchestrator 支持委派；`delegate` step 可见 agent → sub-agent 链路，深度受 `maxDelegateDepth` 限制
-
-## Guardrail
-
-- 配置 `ai.guardrail`：
-  - `input`：`maxLength`、`blockPatterns`（如提示词注入关键句）
-  - `output`：`redactPatterns`（如 key / token 形态的字符串）
-  - `tool`：Agent 声明外的调用一律拒绝
-- 拦截写 `guardrail` step（`status: 'blocked'`），Trace 可见；输入被拦时直接以 `done` 返回拦截说明
-
-## Eval
-
-- 数据集：demo `eval/cases/*.json`（输入、期望命中的 skill / 关键词、是否应被拦截）
-- `npm run eval`（demo 脚本）调用框架 bin `xeno-eval`（经 Part2 入口桥规则，npm 安装后跑 `dist`）
-- 报告写 demo `app/public/eval/report.json`，Eval 页通过 koa-static 读 `/eval/report.json`
-- 报告不含 apiKey 与用户数据；**框架不提供** `/api/ai/eval`
-
-## 目录轮廓（实现可微调，职责不能丢）
+## demo 目录轮廓（实现可微调，职责不能丢）
 
 ```
-xeno/
-  app/ai/                   见「分层」
-  xeno-core/loader/ai.ts    扫描 demo app/ai/，调用 app/ai/index.ts 注册
-  bin/xeno-eval.cjs         Eval CLI 入口桥（规则同 index.cjs）
-
 elpis-demo/
-  app/ai/
-    skills/                 project-query 等（defineSkill）
-    agents/                 defineAgent 声明
-    providers/              自写 LlmProvider（可选）
-    store.js                MySQL Store 工厂
-    embedding.js            Embedding 工厂
-    rag-fixture/            RAG 语料
-  config/config.default.js  ai.llm / ai.store / ai.rag / ai.mcp / ai.runtime / ai.guardrail
-  config/config.local.js    apiKey（gitignore）
-  sql/                      t_ai_* 建表
-  mcp/demo-server/          最小 stdio MCP 进程
-  eval/cases/               Eval 数据集
-  scripts/ai-curl.sh        登录 + 验签的 curl 封装
-  app/pages/dashboard/      agent-chat、trace、eval custom 页 + 流式 fetch 工具
+  config/config.default.js      ai 段（各任务逐步追加）
+  config/config.local.js        apiKey（gitignore）
+  config/config.local.example.js  local 的形状样例（入库，值为占位）
+  tsconfig.json                 只做类型检查（noEmit），npm run typecheck
+  app/skills/                   *.skill.ts（README.md 写文件约定）
+  app/agents/                   *.agent.ts
+  app/prompts/                  *.prompt.ts
+  app/llm-providers/            mock / local / dashscope-native（use: 接入）
+  app/eval/                     *.cases.ts
+  app/controller|router|router-schema/eval.js   GET /api/eval/report
+  app/pages/common/ai-stream.js
+  app/pages/widgets/agent-chat/ · tool-call-card/
+  app/pages/dashboard/agent/ · trace/ · eval/
+  model/agent/model.js · model/agent/project/lab.js
+  data/trace/ · memory/ · vector/ · eval/（只留 .gitkeep）· data/fixtures/（RAG 语料，入库）
+  scripts/eval.js
 ```
 
-> `bin/xeno-eval.cjs` 追加进 Part2 plan「剩余 JS 白名单」（同为入口桥）。
+## 已知约束（来自 Part2，实现时必须遵守）
+
+- 只写可擦除语法；相对 import 带 `.ts`；相对路径动态 import 用 `CODE_EXT`
+- 被 loader / 扫描器加载的模块（skill、agent、prompt、provider、cases）**不能有顶层 await**（`require()` 加载会报 `ERR_REQUIRE_ASYNC_MODULE`）
+- 非代码资源用 `PKG_ROOT`；代码目录用 `import.meta.dirname`
+- 新增依赖后跑 `npm run verify:pack`，确认 npm 安装方式（走 `dist/`）也能用
+- LangChain / LangGraph / MCP 都是 ESM 包，xeno 已是 ESM，直接 import
