@@ -54,12 +54,40 @@ export interface AgentDefinition {
 
 export interface AiRuntime {
 	skills: SkillCatalog;
+	tools: ToolCatalog;
+	agents: AgentCatalog;
 	/** 框架根据模型别名选择提供方，未发起调用时无需模型配置。 */
 	llm: LlmProvider;
 	/** 框架提供的初始化信号，调用方可等待运行时就绪。 */
 	ready: Promise<void>;
 	/** 框架提供的关闭入口，应用退出时释放运行时资源。 */
 	close(): Promise<void>;
+}
+
+export interface ToolContext extends SkillContext {
+	/** 本次调用的取消信号，工具可以提前中止工作。 */
+	signal?: AbortSignal;
+}
+
+export interface ToolDefinition extends Omit<SkillDefinition, 'execute'> {
+	source?: 'builtin' | 'mcp' | 'agent';
+	execute(input: unknown, ctx: ToolContext): Promise<unknown>;
+}
+
+export type BuiltinToolFactory = (deps: { app: AiAppLike }) => ToolDefinition;
+export type ToolInfo = Omit<ToolDefinition, 'execute'>;
+export type AgentInfo = AgentDefinition;
+
+export interface ToolCatalog {
+	register(def: ToolDefinition): void;
+	get(name: string): ToolDefinition | undefined;
+	list(): ToolDefinition[];
+	listNames(): string[];
+}
+
+export interface AgentCatalog {
+	get(name: string): AgentDefinition | undefined;
+	list(): AgentDefinition[];
 }
 
 export interface LlmMessage {

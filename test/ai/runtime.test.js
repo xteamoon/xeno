@@ -12,14 +12,14 @@ describe('AI 运行时生命周期', () => {
 	});
 
 	it('允许稍后同步挂载 logger，多次等待同一个 ready 只记录一次', async () => {
-		const app = {};
+		const app = { config: {}, service: {} };
 		const messages = [];
 		const runtime = createAiRuntime(app);
 		app.logger = { info: message => messages.push(message) };
 		assert.deepEqual(messages, []);
 		await runtime.ready;
 		await runtime.ready;
-		assert.deepEqual(messages, ['[ai] runtime ready']);
+		assert.deepEqual(messages, ['[ai] tools: service-invoke', '[ai] runtime ready']);
 		await runtime.close();
 	});
 });

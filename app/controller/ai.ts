@@ -1,4 +1,5 @@
 import type { Context } from 'koa';
+import type { AgentInfo, ToolInfo } from '../../types/ai.d.ts';
 import type { RouterContext } from 'koa-router';
 import { validateInput } from '../ai/skill/validate-input.ts';
 import { publicSkillError, sanitize } from '../ai/sanitize.ts';
@@ -42,6 +43,22 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 		} catch (error) {
 			this.fail(ctx, safeMessage(error), 50000);
 		}
+	}
+
+	listTools(ctx: Context): Promise<void> {
+		return this.authorized(ctx, async () => {
+			const tools = app.ai.tools.list().map(({ name, description, inputSchema, source }): ToolInfo =>
+				({ name, description, inputSchema, source }));
+			this.success(ctx, tools);
+		});
+	}
+
+	listAgents(ctx: Context): Promise<void> {
+		return this.authorized(ctx, async () => {
+			const agents = app.ai.agents.list().map(({ name, description, prompt, skills, tools, model }): AgentInfo =>
+				({ name, description, prompt: prompt && [...prompt].slice(0, 80).join(''), skills, tools, model }));
+			this.success(ctx, agents);
+		});
 	}
 
 	invoke(ctx: RouterContext): Promise<void> {
