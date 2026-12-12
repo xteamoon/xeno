@@ -1,6 +1,22 @@
 /** demo 用 JSON Schema 描述输入，框架负责校验。 */
 export type JsonSchema = Record<string, unknown>;
 
+export interface McpServerConfig {
+	name: string;
+	timeoutMs?: number;
+	command?: string;
+	args?: string[];
+	env?: Record<string, string>;
+	cwd?: string;
+	url?: string;
+	headers?: Record<string, string>;
+}
+
+export interface McpConfig {
+	enabled?: boolean;
+	servers: McpServerConfig[];
+}
+
 /** 框架提供的最小应用视图，业务扩展无需引用 Koa 类型。 */
 export interface AiAppLike {
 	/** 框架挂载的服务表，demo 按需收窄具体服务的类型。 */

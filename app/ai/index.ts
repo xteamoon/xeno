@@ -7,6 +7,8 @@ import { ToolRegistry } from './tool/tool.registry.ts';
 import { builtinTools } from './tool/builtin/index.ts';
 import { Planner } from './runtime/planner.ts';
 import { Executor } from './runtime/executor.ts';
+import { McpLoader } from './mcp/mcp.loader.ts';
+import { loadMcpConfig } from './mcp/internal/load-mcp-config.ts';
 import { Orchestrator } from './runtime/orchestrator.ts';
 import { TraceService } from './trace/trace.service.ts';
 import { resolveTraceStore } from './store/internal/load-store-config.ts';
@@ -25,12 +27,14 @@ export function createAiRuntime(app: XenoApp): AiRuntime {
 	const executor = new Executor({ app, skills, tools });
 	const orchestrator = new Orchestrator({ planner, executor, agents, skills, tools, trace });
 	// extend 可能先加载 ai 再加载 logger，等同步挂载结束后再访问日志实例。
-	const ready = Promise.resolve().then(() => {
+	const mcp = new McpLoader(loadMcpConfig(app));
+	const ready = Promise.resolve().then(async () => {
 		if (skills.list().length) {
 			app.logger.info('[ai] skills: ' + skills.list().map(skill => skill.name).join(', '));
 			app.logger.info('[ai] tools payload: ' + JSON.stringify(skills.toToolsPayload(), null, 2));
 		}
 		app.logger.info('[ai] tools: ' + tools.listNames().join(', '));
+		await mcp.load(tools, app.logger);
 		agents.checkReferences(skills, tools);
 		app.logger.info('[ai] runtime ready');
 	});
@@ -43,8 +47,6 @@ export function createAiRuntime(app: XenoApp): AiRuntime {
 		orchestrator,
 		trace,
 		ready,
-		async close() {
-			// T1 尚未持有需要释放的资源。
-		}
+		close: () => mcp.close()
 	};
 }

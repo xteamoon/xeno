@@ -66,3 +66,9 @@
 框架 typecheck、lint 和 38 项测试通过。demo typecheck、9 项测试及单独重跑网络中断用例通过。模拟模型驱动真实项目读取、SSE、跨账号回放、HTTP 断开后的 aborted 与上一轮 completed 检查。
 
 **问题与处理**　Promise.withResolvers 在框架 ES2023 类型检查报 TS2550，改用普通 Promise 管理取消。通过等待 Trace 完成信号代替猜测中断后的落盘时间。
+
+### [T8 · MCP 客户端](lessons/T8.md)
+
+[T6](../../../elpis-demo/docs/T6.md) 与 [T7](../../../elpis-demo/docs/T7.md) 单独提交于 demo。T8 框架 42 项、demo 11 项通过。隔离进程两次重启和终止均回收子进程。Chrome 实测 tool/list 和成功的 mcp 卡片，真实文件服务，模拟登录与模型。
+
+**问题与处理**　首次 npm 元数据过期、目录重复和 JSON Schema 版本不兼容，处理细节见 L4 和本课。
