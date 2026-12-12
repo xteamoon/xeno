@@ -9,7 +9,7 @@ const body = {
 const text = { type: 'string', pattern: '\\S' };
 const run = {
 	type: 'object',
-	properties: { agent: text, input: text },
+	properties: { agent: text, input: text, threadId: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' } },
 	required: ['agent', 'input'],
 	additionalProperties: false
 };

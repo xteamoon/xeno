@@ -13,6 +13,9 @@ import { Orchestrator } from './runtime/orchestrator.ts';
 import { TraceService } from './trace/trace.service.ts';
 import { resolveStore, resolveTraceStore } from './store/internal/load-store-config.ts';
 import { FileVectorStore } from './store/file-vector.store.ts';
+import { FileMemoryStore } from './store/file-memory.store.ts';
+import { Checkpoint } from './memory/checkpoint.ts';
+import { resolveMaxTurns } from './memory/internal/load-memory-config.ts';
 import { EmbeddingGateway } from './embedding/embedding.gateway.ts';
 import { embeddingConfig } from './embedding/internal/load-embedding-config.ts';
 import { Retriever } from './rag/retriever.ts';
@@ -34,7 +37,8 @@ export function createAiRuntime(app: XenoApp): AiRuntime {
 	const trace = new TraceService(() => resolveTraceStore(app));
 	const planner = new Planner(llm);
 	const executor = new Executor({ app, skills, tools });
-	const orchestrator = new Orchestrator({ planner, executor, agents, skills, tools, trace });
+	const memory = new Checkpoint(() => resolveStore(app, 'memory', FileMemoryStore), resolveMaxTurns(app));
+	const orchestrator = new Orchestrator({ planner, executor, agents, skills, tools, trace, memory });
 	// extend 可能先加载 ai 再加载 logger，等同步挂载结束后再访问日志实例。
 	const mcp = new McpLoader(loadMcpConfig(app));
 	const ready = Promise.resolve().then(async () => {

@@ -6,9 +6,12 @@ import type { TraceService } from '../trace/trace.service.ts';
 import type { Execution, Executor } from './executor.ts';
 import { toToolSpec } from '../skill/skill.scanner.ts';
 import { AiError } from '../errors.ts';
+import type { Checkpoint } from '../memory/checkpoint.ts';
+import { appendTurn, ensureThread, toLlmMessages } from '../memory/thread.ts';
 import { cleanText, sanitize } from '../sanitize.ts';
 
 export interface RuntimeDeps {
+	memory?: Checkpoint;
 	agents: AgentCatalog;
 	skills: SkillCatalog;
 	tools: ToolCatalog;
@@ -61,7 +64,10 @@ export abstract class AgentLifecycle implements AgentRunner {
 		const agent = agents.get(agentName);
 		if (!agent) throw new AiError('agent not found: ' + agentName, 40402);
 		if (!hooks.userId?.trim()) throw new AiError('请重新登录');
-		const runId = trace.start(hooks.userId, agentName, input);
+		const scope = { userId: hooks.userId, agent: agentName };
+		const threadId = ensureThread(hooks.threadId);
+		const memory = hooks.parentRunId || hooks.depth ? undefined : this.deps.memory;
+		const runId = trace.start(hooks.userId, agentName, input, threadId, hooks.parentRunId);
 		const steps: Step[] = [];
 		let status: TraceStatus = 'error';
 		let output = '';
@@ -80,11 +86,15 @@ export abstract class AgentLifecycle implements AgentRunner {
 				await record({ type: 'guardrail', name: blocked.rule, status: 'blocked', round: 1 });
 				status = 'blocked';
 				output = blocked.output;
-				return { runId, output, steps };
+				return { runId, threadId, output, steps };
 			}
 			const messages: LlmMessage[] = [];
 			if (agent.prompt) messages.push({ role: 'system', content: agent.prompt });
-			messages.push({ role: 'user', content: cleanText(input) });
+			const checkpoint = await memory?.load(scope, threadId);
+			hooks.signal?.throwIfAborted();
+			if (checkpoint) messages.push(...toLlmMessages(checkpoint));
+			const user = cleanText(input);
+			messages.push({ role: 'user', content: user });
 			const tools = this.declarations(agent);
 			const allowed = new Set(tools.map(tool => tool.function.name));
 			const answer = await this.iterate({
@@ -96,8 +106,9 @@ export abstract class AgentLifecycle implements AgentRunner {
 			});
 			hooks.signal?.throwIfAborted();
 			output = cleanText(answer.output);
+			if (checkpoint) await memory?.save(scope, appendTurn(checkpoint, user, output));
 			status = answer.status;
-			return { runId, output, steps };
+			return { runId, threadId, output, steps };
 		} catch (error) {
 			if (hooks.signal?.aborted) status = 'aborted';
 			throw error;

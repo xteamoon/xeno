@@ -213,6 +213,7 @@ export interface Step {
 }
 
 export interface RunHooks {
+	threadId?: string;
 	userId: string;
 	onStep?(step: Step): void | Promise<void>;
 	onDelta?(text: string): void | Promise<void>;
@@ -222,6 +223,7 @@ export interface RunHooks {
 }
 
 export interface RunResult {
+	threadId?: string;
 	runId: string;
 	output: string;
 	steps: Step[];
@@ -232,6 +234,7 @@ export interface AgentRunner {
 }
 export type TraceStatus = 'completed' | 'limited' | 'blocked' | 'aborted' | 'error';
 export interface TraceRecord extends RunResult {
+	parentRunId?: string;
 	agent: string;
 	input: string;
 	status: TraceStatus;
@@ -243,6 +246,14 @@ export interface TraceReader {
 }
 export interface TraceStore extends TraceReader {
 	save(userId: string, record: TraceRecord): Promise<void>;
+}
+export interface MemoryEntry { role: 'user' | 'assistant'; content: string }
+export interface MemoryScope { userId: string; agent: string }
+export interface ThreadCheckpoint { threadId: string; messages: MemoryEntry[]; updatedAt: number }
+export interface MemoryStore {
+	save(scope: MemoryScope, checkpoint: ThreadCheckpoint): Promise<void>;
+	load(scope: MemoryScope, threadId: string): Promise<ThreadCheckpoint | undefined>;
+	delete?(scope: MemoryScope, threadId: string): Promise<void>;
 }
 export type AgentStreamEvent =
 	| { event: 'step'; data: Step }

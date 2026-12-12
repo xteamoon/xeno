@@ -49,7 +49,7 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 
 	run(ctx: Context, streaming = false): Promise<void> {
 		return this.authorized(ctx, async () => {
-			const { agent, input } = (ctx.request.body ?? {}) as { agent: string; input: string };
+			const { agent, input, threadId } = (ctx.request.body ?? {}) as { agent: string; input: string; threadId?: string };
 			if (typeof agent !== 'string' || !agent.trim() || typeof input !== 'string' || !input.trim()) {
 				throw new AiError('请填写 agent 和 input', 442);
 			}
@@ -58,12 +58,12 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 			if (signal.aborted) return;
 			const userId = ctx.state.aiUserId;
 			if (!streaming) {
-				this.success(ctx, await app.ai.orchestrator.run(agent, input, { userId, signal }));
+				this.success(ctx, await app.ai.orchestrator.run(agent, input, { userId, signal, threadId }));
 				return;
 			}
 			const stream = openSse(ctx, signal);
 			void app.ai.orchestrator.run(agent, input, {
-				userId, signal,
+				userId, signal, threadId,
 				onStep: step => stream.send('step', step),
 				onDelta: text => stream.send('delta', { text })
 			}).then(data => stream.send('done', { success: true, data, metadata: {} }))

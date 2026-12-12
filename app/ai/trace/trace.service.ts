@@ -18,10 +18,10 @@ export class TraceService {
 		return this.store ??= this.resolve();
 	}
 
-	start(userId: string, agent: string, input: string): string {
+	start(userId: string, agent: string, input: string, threadId?: string, parentRunId?: string): string {
 		this.storage(); // 配置缺失时在调用模型之前失败，旧接口完全不需要初始化 Store。
 		const runId = randomUUID();
-		this.active.set(runId, { userId, record: { runId, agent, input: cleanText(input), steps: [], startedAt: Date.now() } });
+		this.active.set(runId, { userId, record: { runId, threadId, parentRunId, agent, input: cleanText(input), steps: [], startedAt: Date.now() } });
 		return runId;
 	}
 
