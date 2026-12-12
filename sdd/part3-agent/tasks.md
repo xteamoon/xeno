@@ -90,3 +90,9 @@
 框架 49 项、demo 13 项、Chrome 通过。脚本模型下 5 个用例通过，实测灌库、刷新与报告跳转。普通账号 40301，空集、缺凭据、灌库无权限、调用断言不满足均退出 1。
 
 **问题与处理**　为防止错误退出被误算成测试通过，子进程测试还检查失败用例编号和落盘报告，并比对 HTTP 读取结果。真实账号和模型跑批待验。
+
+### [T12 · 对照两套编排实现](lessons/T12.md)
+
+框架 52 项、demo 13 项、Chrome 与 5 个隔离 Eval 用例通过。与 T11 比较，runtime 和 demo 页面零差异。独立副本 verify:pack 通过 require、302、445 与生产构建，生成 6 个 JS 分块。
+
+**问题与处理**　沿用 additional_kwargs 会触发 SDK 旧版工具消息警告，改用 AIMessage 的 tool_calls 和 invalid_tool_calls。首次全测曾出现一次 text/plain，单测与连续三次复跑及后续全测均通过，原因未确定。打包两次 ETARGET，刷新 pluginutils、nanoid 等过期元数据后通过。真实供应商仍待验证。

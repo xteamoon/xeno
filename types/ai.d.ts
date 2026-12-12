@@ -101,7 +101,10 @@ export interface AiRuntime {
 		ingestFromDirectory(dir?: string): Promise<{ ingested: number; chunks: number }>;
 		retrieve(query: string, signal?: AbortSignal): Promise<VectorHit[]>;
 	};
-	orchestrator: AgentRunner;
+	orchestrator: AgentRunner & {
+		describe(): { nodes: string[]; edges: Array<{ source: string; target: string }> };
+	};
+	nativeOrchestrator: AgentRunner;
 	trace: TraceReader;
 	skills: SkillCatalog;
 	tools: ToolCatalog;
@@ -223,6 +226,7 @@ export interface RagOptions {
 
 export type StepType = 'plan' | 'skill' | 'tool' | 'observe' | 'final' | 'guardrail' | 'delegate';
 export interface Step {
+	node?: 'plan' | 'execute' | 'observe';
 	planner?: 'native' | 'langchain';
 	type: StepType;
 	round: number;

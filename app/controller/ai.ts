@@ -95,6 +95,10 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 		});
 	}
 
+	graph(ctx: Context): Promise<void> {
+		return this.authorized(ctx, async () => this.success(ctx, app.ai.orchestrator.describe()));
+	}
+
 	listAgents(ctx: Context): Promise<void> {
 		return this.authorized(ctx, async () => {
 			const agents = app.ai.agents.list().map(({ name, description, prompt, skills, tools, model }): AgentInfo =>

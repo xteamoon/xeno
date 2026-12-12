@@ -12,6 +12,9 @@ import { loadGuardrailConfig } from './guardrail/internal/load-guardrail-config.
 import { McpLoader } from './mcp/mcp.loader.ts';
 import { loadMcpConfig } from './mcp/internal/load-mcp-config.ts';
 import { Orchestrator } from './runtime/orchestrator.ts';
+import { LangGraphOrchestrator } from './lc-lg-runtime/langgraph/langgraph-orchestrator.ts';
+import { LangChainPlanner } from './lc-lg-runtime/langchain/langchain-planner.ts';
+import { resolveMaxIterations } from './lc-lg-runtime/internal/load-runtime-config.ts';
 import { TraceService } from './trace/trace.service.ts';
 import { resolveStore, resolveTraceStore } from './store/internal/load-store-config.ts';
 import { FileVectorStore } from './store/file-vector.store.ts';
@@ -45,7 +48,9 @@ export function createAiRuntime(app: XenoApp): AiRuntime {
 		const result = guardrail.check(input);
 		if (!result.safe) return { rule: result.reason!, output: '这个请求触发了输入限制，请换一种方式提问。' };
 	};
-	const orchestrator = new Orchestrator({ planner, executor, agents, skills, tools, trace, memory, guard });
+	const deps = { executor, agents, skills, tools, trace, memory, guard };
+	const nativeOrchestrator = new Orchestrator({ ...deps, planner });
+	const orchestrator = new LangGraphOrchestrator(deps, new LangChainPlanner(app), resolveMaxIterations(app));
 	// extend 可能先加载 ai 再加载 logger，等同步挂载结束后再访问日志实例。
 	const mcp = new McpLoader(loadMcpConfig(app));
 	const ready = Promise.resolve().then(async () => {
@@ -66,6 +71,7 @@ export function createAiRuntime(app: XenoApp): AiRuntime {
 		agents,
 		llm,
 		orchestrator,
+		nativeOrchestrator,
 		trace,
 		ready,
 		close: () => mcp.close()
