@@ -1,0 +1,143 @@
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const Koa = require('koa');
+const supertest = require('supertest');
+const md5 = require('md5');
+const { createAiRuntime } = require('../../app/ai/index.ts');
+const { resolveLlmProvider } = require('../../app/ai/llm/internal/load-llm-config.ts');
+const { openSse } = require('../../app/ai/http/sse.ts');
+
+function setup(model = { use: 'test/fixtures/provider.ts' }) {
+	const app = new Koa();
+	const logs = [];
+	app.logger = { info: (...args) => logs.push(args), error: (...args) => logs.push(args) };
+	app.businessPath = __dirname;
+	app.options = {};
+	app.config = { ai: { llm: { default: 'example', models: { example: model } } } };
+	require('../../xeno-core/loader/middleware.ts').default(app);
+	require('../../xeno-core/loader/router-schema.ts').default(app);
+	require('../../xeno-core/loader/controller.ts').default(app);
+	app.ai = createAiRuntime(app);
+	require('../../app/middleware.ts').default(app);
+	app.use(async (ctx, next) => {
+		if (ctx.cookies.get('token') === 'fake-cookie') ctx.state.aiUserId = 'test-user';
+		await next();
+	});
+	require('../../xeno-core/loader/router.ts').default(app);
+
+	const client = supertest(app.callback());
+	const timestamp = String(Date.now());
+	const sign = md5('klx05hb3n1c9ujp8uhxbs2ikkiowp212_' + timestamp);
+	function post(route = '/api/ai/chat/stream', signed = true, loggedIn = true) {
+		const request = client.post(route).set('Authorization', 'Bearer fake-authorization');
+		if (signed) request.set('s_t', timestamp).set('s_sign', sign);
+		if (loggedIn) request.set('Cookie', 'token=fake-cookie');
+		return request;
+	}
+	return { app, post, logs, sign };
+}
+
+function events(response) {
+	assert.match(response.type, /text\/event-stream/);
+	assert.equal(response.headers['cache-control'], 'no-cache');
+	return response.text.trim().split('\n\n').map(frame => {
+		const [event, data] = frame.split('\n');
+		return { event: event.slice(7), data: JSON.parse(data.slice(6)) };
+	});
+}
+
+describe('对话 HTTP 与 SSE', () => {
+	it('签名、身份和参数检查失败时均以 JSON 结束，未调用模型', async () => {
+		const { app, post } = setup();
+		const provider = resolveLlmProvider(app);
+		for (const route of ['/api/ai/chat', '/api/ai/chat/stream']) {
+			for (const [signed, loggedIn, body, code] of [
+				[false, true, { message: '你好' }, 445],
+				[true, false, { message: '你好', aiUserId: 'forged' }, 50000],
+				[true, true, {}, 442],
+				[true, true, { message: '  ' }, 442],
+				[true, true, { message: 1 }, 442]
+			]) {
+				const response = await post(route, signed, loggedIn).send(body);
+				assert.equal(response.type, 'application/json');
+				assert.equal(response.body.code, code);
+			}
+		}
+		assert.equal(provider.calls, 0);
+	});
+
+	it('缺密钥时仍返回 JSON 配置提示', async () => {
+		const { post } = setup({ provider: 'openai-compatible', apiKey: 'xxxx' });
+		const response = await post().send({ message: '你好' });
+		assert.equal(response.type, 'application/json');
+		assert.match(response.body.message, /ai.llm.models.example.apiKey/);
+	});
+
+	it('逐块输出，唯一 done 的内容和普通响应一致', async () => {
+		const { post } = setup();
+		const plain = await post('/api/ai/chat').send({ message: '你好' });
+		assert.deepEqual(plain.body, { success: true, data: { output: '你好', model: 'example' }, metadata: {} });
+		const frames = events(await post().buffer(true).send({ message: '你好' }));
+		assert.deepEqual(frames, [
+			{ event: 'delta', data: { text: '你' } },
+			{ event: 'delta', data: { text: '好' } },
+			{ event: 'done', data: plain.body }
+		]);
+	});
+
+	it('上游中断只发一次 error，日志和错误不含凭据', async () => {
+		const { post, logs, sign } = setup();
+		const response = await post('/api/ai/chat/stream?key=fake-query').buffer(true)
+			.send({ message: 'fail', password: 'fake-password' });
+		const frames = events(response);
+		assert.deepEqual(frames.map(frame => frame.event), ['delta', 'error']);
+		assert.equal(frames[1].data.success, false);
+		assert.equal(frames[1].data.code, 50000);
+		const observed = JSON.stringify([logs, response.text]);
+		for (const secret of ['fake-cookie', 'fake-password', 'fake-query', 'fake-upstream-secret', 'fake-authorization', sign]) {
+			assert.equal(observed.includes(secret), false);
+		}
+	});
+
+	it('客户端读到第一帧后再允许模型继续，证明没有等待完整回复', async () => {
+		const { app, post } = setup();
+		const firstFrame = Promise.withResolvers();
+		let signal;
+		app.ai.llm.stream = async function* (messages, options) {
+			signal = options.signal;
+			yield { delta: 'first' };
+			await firstFrame.promise;
+			yield { delta: 'last' };
+		};
+		const response = await post().buffer(true).parse((incoming, finish) => {
+			let text = '';
+			incoming.setEncoding('utf8');
+			incoming.on('data', chunk => {
+				text += chunk;
+				if (text.includes('event: delta') && text.includes('first')) firstFrame.resolve();
+			});
+			incoming.on('end', () => finish(null, { text }));
+		}).send({ message: '你好' });
+		assert.match(response.body.text, /last/);
+		assert.match(response.body.text, /event: done/);
+		assert.equal(signal.aborted, false);
+	});
+
+	it('仅未完成时断开才取消，终止后不再写帧', async () => {
+		for (const finished of [false, true]) {
+			const ctx = { set() {}, res: new EventEmitter() };
+			const stream = openSse(ctx);
+			if (finished) {
+				await stream.send('done', {});
+				await stream.send('error', {});
+				assert.equal(ctx.body.read().toString(), 'event: done\ndata: {}\n\n');
+			}
+			ctx.res.writableFinished = finished;
+			ctx.res.emit('close');
+			assert.equal(stream.signal.aborted, !finished);
+			await stream.send('delta', { text: 'late' });
+			assert.equal(ctx.body.read(), null);
+			stream.close();
+		}
+	});
+});

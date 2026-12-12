@@ -1,5 +1,6 @@
 import path from 'node:path';
 import xenoDefaultConfig from '../../config/config.default.ts';
+import { deepMerge } from '../utils/deep-merge.ts';
 import loadModule, { resolveModuleFile } from '../utils/load-module.ts';
 import type { XenoApp } from '../../types/app.ts';
 
@@ -29,16 +30,13 @@ function loadBusinessConfig(dir: string, name: string): Config {
  *
  */
 export default (app: XenoApp): void => {
-	// xeno config
-	let defaultConfig: Config = { ...xenoDefaultConfig };
+	const framework: Config = xenoDefaultConfig;
+	let business: Config = {};
 
 	// 业务 config 目录及相关文件
 	const businessConfigPath = path.resolve(process.cwd(), './config');
 	try {
-		defaultConfig = {
-			...defaultConfig,
-			...loadBusinessConfig(businessConfigPath, 'config.default')
-		};
+		business = loadBusinessConfig(businessConfigPath, 'config.default');
 	} catch {
 		console.log('[exception] default.config file exception');
 	}
@@ -57,6 +55,11 @@ export default (app: XenoApp): void => {
 		console.log('[exception] env.config file exception');
 	}
 
-	// 覆盖并加载 config 配置
-	app.config = Object.assign({}, defaultConfig, envConfig);
+	// 旧配置继续按顶层覆盖。缺少 ai 的老项目不会被注入空配置。
+	const layers = [framework, business, envConfig];
+	app.config = { ...framework, ...business, ...envConfig };
+	const aiLayers = layers.filter(layer => Object.hasOwn(layer, 'ai'));
+	if (aiLayers.length) {
+		app.config.ai = deepMerge(...aiLayers.map(layer => layer.ai));
+	}
 };

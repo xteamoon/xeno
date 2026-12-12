@@ -1,0 +1,11 @@
+import type KoaRouter from 'koa-router';
+import type aiControllerFactory from '../controller/ai.ts';
+import type { XenoApp } from '../../types/app.ts';
+
+type AiController = InstanceType<ReturnType<typeof aiControllerFactory>>;
+
+export default (app: XenoApp, router: KoaRouter): void => {
+	const controller = app.controller.ai as AiController;
+	router.post('/api/ai/chat', ctx => controller.chat(ctx));
+	router.post('/api/ai/chat/stream', ctx => controller.chat(ctx, true));
+};

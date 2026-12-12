@@ -22,14 +22,12 @@ export default (app: XenoApp): Middleware => {
 			return await next();
 		}
 
-		const { path, method } = ctx;
 		const { headers } = ctx.request;
 		const sSign = headers.s_sign as string | undefined;
 		const st = headers.s_t as string | undefined;
 
 		const signKey = 'klx05hb3n1c9ujp8uhxbs2ikkiowp212';
 		const signature = md5(`${signKey}_${st}`);
-		app.logger.info(`[${method} ${path}] signature: ${signature}`);
 
 		if (!sSign || !st || signature !== sSign.toLowerCase() || Date.now() - Number(st) > 600000) {
 			ctx.status = 200;

@@ -47,8 +47,66 @@ export interface AgentDefinition {
 }
 
 export interface AiRuntime {
+	/** 框架根据模型别名选择提供方，未发起调用时无需模型配置。 */
+	llm: LlmProvider;
 	/** 框架提供的初始化信号，调用方可等待运行时就绪。 */
 	ready: Promise<void>;
 	/** 框架提供的关闭入口，应用退出时释放运行时资源。 */
 	close(): Promise<void>;
+}
+
+export interface LlmMessage {
+	role: 'system' | 'user' | 'assistant' | 'tool';
+	content: string | null;
+	/** assistant 请求执行的函数。 */
+	tool_calls?: LlmToolCall[];
+	/** tool 回复对应的调用 ID。 */
+	tool_call_id?: string;
+}
+
+export interface LlmToolCall {
+	id: string;
+	type: 'function';
+	/** arguments 保持为 JSON 字符串，执行前再解析和校验。 */
+	function: { name: string; arguments: string };
+}
+
+export interface LlmToolSpec {
+	type: 'function';
+	function: { name: string; description: string; parameters: JsonSchema };
+}
+
+export interface LlmChatOptions {
+	/** 业务配置中的别名，向上游发送的是该项配置的实际模型名。 */
+	model?: string;
+	tools?: LlmToolSpec[];
+	signal?: AbortSignal;
+}
+
+export interface LlmChatResult {
+	message: LlmMessage;
+	finishReason?: string;
+	usage?: { promptTokens: number; completionTokens: number };
+}
+
+export interface LlmStreamChunk {
+	delta?: string;
+	/** 按 index 区分并行调用。兼容协议提供方在结束帧交付拼好的参数。 */
+	toolCalls?: Array<{ index: number; id?: string; type?: 'function'; function?: { name?: string; arguments?: string } }>;
+	finishReason?: string;
+}
+
+export interface LlmProvider {
+	chat(messages: LlmMessage[], options?: LlmChatOptions): Promise<LlmChatResult>;
+	stream(messages: LlmMessage[], options?: LlmChatOptions): AsyncIterable<LlmStreamChunk>;
+}
+
+export interface LlmModelConfig {
+	provider?: 'openai-compatible';
+	/** 业务项目根目录下的自定义提供方模块路径。 */
+	use?: string;
+	baseURL?: string;
+	model?: string;
+	apiKey?: string;
+	timeoutMs?: number;
 }

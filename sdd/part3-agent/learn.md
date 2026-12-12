@@ -64,6 +64,8 @@
 
 ## L1 · 一次对话 + 流式（先修 T2、T6）
 
+已在同级 `agent-demo` 提供可运行的脚本。先用 `node 1-chat.mjs --offline --raw` 观察原始帧，再用 `node 1-chat.mjs --offline --stream` 观察拼好的文字。样例故意把「雅」拆在两个网络块里。去掉 `--offline` 后使用本地配置请求真实模型，可能产生费用。
+
 **提示词**
 
 ```

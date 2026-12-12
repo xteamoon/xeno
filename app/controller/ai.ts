@@ -1,0 +1,62 @@
+import type { Context } from 'koa';
+import type { XenoApp } from '../../types/app.ts';
+import type { LlmMessage, LlmStreamChunk } from '../../types/ai.d.ts';
+import baseControllerFactory from './base.ts';
+import { openSse, responseSignal } from '../ai/http/sse.ts';
+import { LlmConfigError, resolveLlmConfig } from '../ai/llm/internal/load-llm-config.ts';
+import { LlmResponseError } from '../ai/llm/providers/openai-compatible.ts';
+
+function safeMessage(error: unknown): string {
+	if (error instanceof LlmConfigError || error instanceof LlmResponseError) return error.message;
+	return '模型服务暂时不可用，请稍后重试';
+}
+
+async function writeChat(stream: ReturnType<typeof openSse>, chunks: AsyncIterable<LlmStreamChunk>, model: string) {
+	let output = '';
+	try {
+		for await (const { delta } of chunks) {
+			if (stream.signal.aborted) return;
+			if (!delta) continue;
+			output += delta;
+			await stream.send('delta', { text: delta });
+		}
+		await stream.send('done', { success: true, data: { output, model }, metadata: {} });
+	} catch (error) {
+		await stream.send('error', { success: false, code: 50000, message: safeMessage(error) });
+	} finally {
+		stream.close();
+	}
+}
+
+export default (app: XenoApp) => class AiController extends baseControllerFactory(app) {
+	private async authorized(ctx: Context, handle: () => Promise<void>, manage = false): Promise<void> {
+		const { aiUserId, aiCanManage } = ctx.state;
+		if (typeof aiUserId !== 'string' || !aiUserId.trim()) return this.fail(ctx, '请重新登录', 50000);
+		if (manage && aiCanManage !== true) return this.fail(ctx, '没有操作权限', 40301);
+		try {
+			await app.ai.ready;
+			await handle();
+		} catch (error) {
+			this.fail(ctx, safeMessage(error), 50000);
+		}
+	}
+
+	chat(ctx: Context, stream = false): Promise<void> {
+		return this.authorized(ctx, async () => {
+			const { message } = (ctx.request.body ?? {}) as { message?: unknown };
+			if (typeof message !== 'string' || !message.trim()) return this.fail(ctx, 'message 不能为空', 442);
+			const messages: LlmMessage[] = [{ role: 'user', content: message }];
+			const model = resolveLlmConfig(app).default;
+			const signal = responseSignal(ctx);
+			if (signal.aborted) return;
+			if (stream) {
+				const chunks = app.ai.llm.stream(messages, { signal });
+				// 必须让 Koa 先拿到响应流，不能等待整段模型输出。
+				void writeChat(openSse(ctx, signal), chunks, model);
+				return;
+			}
+			const result = await app.ai.llm.chat(messages, { signal });
+			this.success(ctx, { output: result.message.content ?? '', model });
+		});
+	}
+};

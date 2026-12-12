@@ -1,5 +1,6 @@
 import type { AiRuntime } from '../../types/ai.d.ts';
 import type { XenoApp } from '../../types/app.ts';
+import { LlmGateway } from './llm/llm.gateway.ts';
 
 /** 组合根。后续各层的实例和依赖统一在这里组装。 */
 export function createAiRuntime(app: XenoApp): AiRuntime {
@@ -9,6 +10,7 @@ export function createAiRuntime(app: XenoApp): AiRuntime {
 	});
 
 	return {
+		llm: new LlmGateway(app),
 		ready,
 		async close() {
 			// T1 尚未持有需要释放的资源。
