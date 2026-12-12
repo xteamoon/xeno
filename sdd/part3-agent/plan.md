@@ -6,6 +6,8 @@
 
 ## 改哪 / 不改哪
 
+T0 对照 Part2 回归记录，在 Node 24 下确认 `elpis-demo` 通过 npm 的 `file:../xeno` 链接源码。另建同级 `agent-demo` 完成 L0，用临时配置测试读取和报错。练习场无需引入框架，密钥在 L1 前由使用者自行配置。
+
 | 改 | 不改 |
 |----|------|
 | 新建 `types/ai.d.ts`（契约唯一真源）、`app/ai/` 分层目录（TS，ESM） | `serverStart()` / `frontendBuild()` 签名 |

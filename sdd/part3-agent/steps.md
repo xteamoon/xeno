@@ -41,7 +41,7 @@
 
 | 终端 | 命令 | 什么时候需要 |
 |------|------|------|
-| A | `npm run dev`（Koa :8090，改配置 nodemon 会自动重启） | 每个任务 |
+| A | `npm run dev`（Koa :8090，改配置 nodemon 会自动重启） | T1 看启动日志，T2 起做接口联调 |
 | B | `npm run build:dev`（Vite :9002） | T6 起凡是要打开页面的验证 |
 
 **远程浏览器访问**用 SSH 隧道，不要用 VS Code 端口转发（Vite 开发模式的大量并发请求会被 VS Code 隧道丢掉，见 Part2 regression.md）：
@@ -82,6 +82,41 @@ xlogin() {
 
 ---
 
+## T0 · 环境准备
+
+**学什么**　先分清三个目录。xeno 定义框架，elpis-demo 提供业务扩展，agent-demo 用小脚本验证原理。T0 包含 L0，只需搭一次练习场。
+
+**先修**　对照 [Part2 回归基线](../part2-ts/regression.md) 最近一条记录。区分已有验证、待手工项和本次实测。
+
+### 施工单 1/1 · agent-demo
+
+按 [L0](learn.md#l0--准备练习场先修-t1) 在同级目录准备练习场。已有本地配置时保留原文件。核对 demo 的 npm 依赖和锁文件指向 `file:../xeno`。全新环境依次在 xeno、elpis-demo 运行 `npm ci`。已有工作目录先检查链接，避免重装覆盖本地依赖。
+
+### 验证
+
+从 xeno 目录运行以下命令。预期 Node 主版本为 24，demo 入口解析到同级 xeno，最后一个命令只显示被忽略的文件名。
+
+```bash
+node --version
+(cd ../elpis-demo && node -e "require('node:assert/strict').equal(require.resolve('xeno'), require.resolve('../xeno'))")
+(cd ../agent-demo && npm test && git check-ignore config.local.js)
+```
+
+### 复盘
+
+1. 只看 `node_modules/xeno` 的软链接，能保证重新安装后仍加载同一份代码吗？
+2. 配置测试通过后，为什么还不能断言密钥有效？误提交密钥后第一步该做什么？
+
+<details>
+<summary>作答后展开对照</summary>
+
+1. 软链接只反映当前安装状态。重新安装时 npm 会读取清单和锁文件，所以要在新目录安装后再检查 `require.resolve('xeno')`。
+2. 离线测试只验证本地读取逻辑。供应商是否接受密钥要用真实请求确认。误提交时先撤销并轮换密钥，再清理历史和其他副本。
+
+</details>
+
+---
+
 ## T1 · 目录骨架
 
 **学什么**
@@ -89,7 +124,7 @@ xlogin() {
 - 先定契约再写实现：所有层都围着 `types/ai.d.ts` 转；demo 只拿类型，不拿实现
 - Koa 没有依赖注入容器，所以用**组合根**：在 `createAiRuntime` 一个函数里把各层 new 出来、把依赖传进去，读这一个函数就能看清全貌
 
-**先修**：learn.md L0（搭好练习场）
+**先修**：T0（含 learn.md L0）
 
 ### 施工单 1/2 · xeno
 
@@ -166,14 +201,35 @@ npm run typecheck && npm run lint && npm test
 ls -R app/ai types
 
 # elpis-demo
-npm run typecheck
+npm run typecheck && npm run test:ai
 npm run dev            # 终端 A：日志里有 [ai] runtime ready
 ```
 
+### 先预测，再运行
+
+在 demo 副本里每次只改一处，分别跑 `npm run typecheck` 和 `npm run test:ai`。还原后再做下一项。
+
+| 实验 | 类型检查 | 运行时观察 |
+| --- | --- | --- |
+| 去掉 `const skill: SkillDefinition` 中的类型标注 | `input` 失去上下文类型，报 TS7006 | Node 擦除类型，回显行为仍正常 |
+| 把 Agent 的 `skills` 改为 `['exampel']` | 通过，拼错的名字仍是字符串 | 示例测试对比 `skill.name` 时失败 |
+| 保持代码不变，读测试里传入的 `{ text: 42 }` | 契约允许传入 `unknown` | 直接执行仍原样返回，T5 的执行器才负责在调用前按 Schema 校验 |
+
+跟踪加载顺序时看 [分层地图](../../app/ai/README.md) 和 [生命周期测试](../../test/ai/runtime.test.js)。当前只挂载运行时，示例由测试直接导入。技能扫描在 T3，Agent 扫描在 T4。
+
 ### 复盘
 1. 为什么先写 `ai.d.ts`，而不是先写实现？
-2. demo 为什么只 `import type`？如果 import 了运行时的值，xeno 从 npm 安装后会怎样？
+2. 为什么用 `import type` 引入契约？哪个入口提供类型，哪个入口提供运行时的值？
 3. 组合根把依赖都摆在一个函数里，好处是什么？代价是什么？
+
+<details>
+<summary>作答后展开对照</summary>
+
+1. 先写契约，框架和业务就能独立编写和检查代码。跨文件的名称匹配、运行时输入是否合法，仍需另外验证。
+2. `types/public.d.ts` 提供类型，Node 擦除 `import type`。真正的值由 `index.cjs` 导出，源码链接加载 `xeno.ts`，npm 安装加载 `dist/xeno.js`。把仅有类型声明的名字作为值导入，会找不到对应导出。合法的运行时 API 仍可用。
+3. 组合根集中展示依赖和初始化顺序，方便替换实现。层数增多时装配和释放代码会增长，需要明确每一层的生命周期。比如 `ai` 可能先于 `logger` 挂载，所以等同步加载结束后再记录就绪日志。
+
+</details>
 
 ---
 

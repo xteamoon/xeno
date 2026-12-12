@@ -15,7 +15,7 @@
 
 > 原「Part2 · Nest」已取消：服务端保持 Koa，Part2 改为 JavaScript → TypeScript（Node 原生类型剥离），Part3 在其之上只做 Agent。
 
-Part3 开始前，先核对 [Part2 回归基线](part2-ts/regression.md) 和同级 `elpis-demo`（依赖 `file:../xeno`，登录可用）。`agent-demo` 是另一份独立练习项目，按 [L0](part3-agent/learn.md#l0--准备练习场先修-t1) 创建。缺少业务仓库时可以读规格、做练习，但不能把联调标为通过。
+Part3 从 [T0 环境准备](part3-agent/steps.md#t0--环境准备) 开始。先核对 [Part2 回归基线](part2-ts/regression.md) 和同级 `elpis-demo`（依赖 `file:../xeno`），再按 [L0](part3-agent/learn.md#l0--准备练习场先修-t1) 创建独立的 `agent-demo`。T0 和 T1 可离线练习，登录联调单独记录，缺少业务仓库或账号时不能标为通过。
 
 按 [任务板](part3-agent/tasks.md) 选一个 T 编号 → 做对应的[先修练习](part3-agent/learn.md) → 按[施工单](part3-agent/steps.md)标注的仓库与分单序号逐张实现 → 对照完成标准验证。只在有变更的仓库提交。[原版 Nest 示例](part3-agent/pre-steps.md)仅作对照，不参与验收。
 

@@ -46,16 +46,17 @@
 2. config.local.example.js（入库）与 config.local.js（加进 .gitignore）：
    module.exports = {
      baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',  // 任何 OpenAI 兼容端点都行
-     apiKey: 'sk-...',
+     apiKey: '', // 只在被忽略的本地副本里填写
      model: 'qwen-plus',
      embeddingModel: 'text-embedding-v3',  // L5 用；DeepSeek 没有 embedding 接口
    }
 3. lib/config.mjs：用 createRequire(import.meta.url) 读 config.local.js；缺文件或 apiKey 为空时报错，提示「复制 config.local.example.js 为 config.local.js 并填 key」
 4. README.md：列出 L1–L9 的文件名和一句话目标（来源：xeno/sdd/part3-agent/learn.md）
+5. npm test 用 node:test 和临时目录覆盖缺文件、空值、空白、占位符和假值成功读取。测试不读取个人配置，不联网。
 约束：L1–L5 只用 Node 24 自带能力（fetch、child_process、readline），不装任何 SDK；L6 起才装 @langchain/*
 ```
 
-**看什么**：`node -e "import('./lib/config.mjs').then(m => console.log(Object.keys(m)))"` 能读到配置，且不打印 key。
+**看什么**：T0 先跑 `npm test`。留空 key 时测试仍通过，直接加载本地配置则应给出填写提示。L1 前填好个人配置，再运行 `node -e "import('./lib/config.mjs').then(m => console.log(Object.keys(m)))"`，只打印字段名。能读取配置和模型接受密钥是两项独立验证。
 
 **思考题**：为什么密钥文件要和代码分开、并且不进 git？如果不小心提交了，光删掉文件够不够？
 

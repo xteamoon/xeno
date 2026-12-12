@@ -23,7 +23,8 @@ export default (app: XenoApp): void => {
 		path.resolve(import.meta.dirname, '../../app/extend'),
 		path.resolve(app.businessPath, './extend')
 	];
-	dirs.forEach(dir => {
+	// 在框架根目录运行测试时，业务扩展目录就是框架扩展目录。
+	new Set(dirs).forEach(dir => {
 		scanFiles(dir).forEach(file => {
 			const name = toModuleNames(file, 'extend').join(path.sep);
 

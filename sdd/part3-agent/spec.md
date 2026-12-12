@@ -40,7 +40,7 @@
 
 ## 验收（Part 结束）
 
-- T1–T14 任务板逐条达标（见 tasks.md）
+- T0–T14 任务板逐条达标（见 tasks.md）。T0 和 T1 可用离线样例验收环境和契约，模型与账号联调从 T2 开始。
 - learn.md 的 L1–L9 裸脚本都跑过，walkthrough 标注对应的练习编号。Guardrail / Eval 对照 T11 思考题和实际运行的回归用例。
 - walkthrough 覆盖：流式、MCP、RAG、记忆、Guardrail、Trace、Eval、LangGraph、多 Agent
 - **无状态验收**：重启后能回放旧 Trace、接续原会话、复用原索引；AI 持久化只出现在 demo 配置的路径下（`elpis-demo/data/`）。对比运行前后，xeno 无新增运行产物（含被忽略的文件），不要求清除已有工作区改动。

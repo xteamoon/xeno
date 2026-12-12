@@ -2,6 +2,7 @@
  * xeno 框架共享类型
  */
 import type Koa from 'koa';
+import type { AiRuntime } from './ai.d.ts';
 // knex 0.19 的类型是 export = Knex（函数 + 接口 + 命名空间）
 import type Knex from 'knex';
 
@@ -52,6 +53,7 @@ export interface XenoAppExtension {
 	controller: ModuleTree;
 	service: ModuleTree;
 	// extend：框架内置
+	ai: AiRuntime;
 	logger: XenoLogger;
 	database?: Knex;
 }

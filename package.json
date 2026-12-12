@@ -4,6 +4,7 @@
   "description": "",
   "type": "module",
   "main": "index.cjs",
+  "types": "./types/public.d.ts",
   "scripts": {
     "lint": "eslint --quiet .",
     "test": "_ENV='local' PORT=0 mocha --exit 'test/**/*.js'",

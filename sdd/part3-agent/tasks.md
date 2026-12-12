@@ -7,7 +7,8 @@
 
 | 任务 | 先修 | 完成标准 |
 |------|------|----------|
-| T1 目录骨架 | L0 | xeno：`types/ai.d.ts` 有 Skill / Agent 契约，`app/ai/` 分层目录齐全，启动日志打出 `[ai] runtime ready`；demo：`npm run typecheck` 通过，三个目录各有 README 与空壳；xeno typecheck / lint / `npm test` 全绿 |
+| T0 环境准备 | Part2、L0 | Node 24，demo 从同级 xeno 加载，已核对 Part2 回归记录。独立 agent-demo 的 `npm test` 用假值验证配置读取和错误提示，本地配置被 Git 忽略 |
+| T1 目录骨架 | T0 | xeno 的 Skill / Agent 契约、分层目录和 `app.ai` 就绪，启动日志打出 `[ai] runtime ready`，typecheck / lint / `npm test` 全绿。demo 三个目录各有 README 与示例，`npm run typecheck` 和 `npm run test:ai` 通过 |
 | T2 LLM 通路 | L1 | 仅 `ai` 深合并，local 只填 apiKey，非 AI 配置与旧项目行为不变；真实模型、`mock` / `local` 切换成功，缺 key 指出配置路径。`chat/stream` 逐块输出，`done` 含 metadata 与 `chat` 同构；开流后失败只有一次 `error`；缺签名 / 未登录 / 非法参数分别返回 JSON 445 / 50000 / 442，日志无凭据 |
 | T3 首个 Skill | L2 | 启动日志打出 skill 列表和 tools 声明；A 直接 invoke 返回真实项目，不存在的项目报明确错误，缺参数 442，不存在的 skill 40401；B 直接 invoke 返回 40301 |
 | T4 Tool + Agent 扫描 | L2 | `/api/ai/tool/list` 与 `/api/ai/agent/list` 返回注册表；agent 是纯声明无执行逻辑；`service-invoke` 只能调白名单里的方法 |
@@ -23,3 +24,16 @@
 | T14 Part3 复盘 | 全部 | walkthrough 覆盖九项能力及 L1–L9；无状态验收、Part1 / 服务端 / Part2 回归、`verify:pack` 与 demo 副本安装 tgz 联调均有通过证据 |
 
 走偏了回到 spec.md / plan.md，不追加口语 Prompt。
+
+## 验收记录
+
+### 2026-12-12 · T0、T1
+
+| 范围 | 实测结果 |
+| --- | --- |
+| T0 环境 | Node 24.19.0，已核对 Part2 回归记录。demo 在空目录用 npm 锁文件安装后解析到同级 xeno。agent-demo 配置测试 5 项通过，本地配置被 Git 忽略 |
+| T1 框架 | typecheck、lint 通过，`npm test` 12 项通过，含 2 项生命周期测试 |
+| T1 业务 | 源码链接与 tgz 副本都通过类型检查和 2 项示例测试。注释掉类型标注触发 TS7006，拼错技能名只被示例测试发现 |
+| T1 启动 | 两种安装方式都用 demo 的 `server.js` 验证初始化，测试进程替换了监听函数。各记录一次 `[ai] runtime ready`，可以等待就绪和关闭。tgz 副本复用框架锁定的依赖版本，确认加载 `dist/xeno.js` |
+
+现有 8090 服务登录页返回 200，未登录访问项目页返回 302。未使用真实账号登录，未请求模型，未执行完整 `verify:pack`。下一步为 L1 和 T2。
