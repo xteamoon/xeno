@@ -29,10 +29,127 @@
 | `memory/` | 管理会话窗口与检查点 | T10 |
 | `guardrail/` | 在循环前检查输入 | T11 |
 | `eval/` | 提供可在业务侧复用的断言函数 | T11 |
-| `lc-lg-runtime/` | 用 LangChain 规划、LangGraph 编排 | T12 再建 |
-| `multi-agent/` | 把子 Agent 封装成可委派的工具 | T13 再建 |
+| `lc-lg-runtime/` | 用 LangChain 规划、LangGraph 编排 | T12 |
+| `multi-agent/` | 把子 Agent 封装成可委派的工具 | T13 |
 
 ## 两条可以跟踪的路径
 
 - 类型检查时，demo 的 `import type` 通过 `package.json` 的 `types` 找到 `public.d.ts`，再找到 `ai.d.ts`。类型在执行前被擦除。
 - 启动时，[extend loader](../../xeno-core/loader/extend.ts) 同步挂载扩展。预测一下在工厂第一行访问 `app.logger` 会发生什么，再看[生命周期测试](../../test/ai/runtime.test.js)中给 logger 赋值的时机。
+
+## T14 · 从一次点击反查实现
+
+在 [业务输入框](../../../elpis-demo/app/pages/widgets/agent-chat/agent-chat.vue) 的 send 下断点，问「查询 jd 项目配置」。先展开 Network 的 POST 请求体，再看 EventStream。普通 chat 可以直接问模型，实验室页面走 agent/run/stream，因此进入图编排和工具链。想单独学模型协议时从 [T2](../../sdd/part3-agent/lessons/T2.md) 开始。
+
+```mermaid
+sequenceDiagram
+  participant UI as Vue 对话框
+  participant API as Koa 控制器
+  participant Run as 生命周期与图
+  participant LLM as 兼容模型
+  participant Tool as 执行器
+  UI->>API: POST 签名、Cookie、agent、input、threadId?
+  API->>Run: 校验通过，传入用户、取消信号和流式回调
+  Run->>Run: 启动 Trace、输入检查、读取历史
+  Run-->>UI: step plan
+  Run->>LLM: system、历史、当前输入、授权工具
+  LLM-->>Run: tool_calls
+  Run->>Tool: 校验名称与参数，再执行
+  Tool-->>Run: 脱敏结果
+  Run-->>UI: step skill 或 tool、observe
+  Run->>LLM: assistant 请求和配对的 tool 消息
+  LLM-->>Run: 流式正文
+  Run-->>UI: delta 若干次、step final
+  Run->>Run: 保存会话与 Trace
+  Run-->>API: RunResult
+  API-->>UI: done
+```
+
+图中 Run→UI 的事件都经控制器回调写入同一条响应。若命中输入规则，直接写 blocked 步骤、Trace 和 done。若浏览器停止读取，响应 close 会触发 signal，执行器与模型停止，收尾记录 aborted。已完成的响应随后关闭不改变状态。
+
+## 逐文件读图
+
+每行的末列可以用作断点问题。在 VS Code 的 Markdown 预览里点击相对链接即可跳到文件。跨仓库链接按三个项目同级摆放。
+
+### 装配、输入和普通模型通路
+
+| 文件 | 负责什么 | 跟踪时看什么 |
+| --- | --- | --- |
+| [index.ts](index.ts) | 为一次应用启动组装全部实例，异步工作归 ready，资源回收归 close | 为什么配置已经可用，logger 仍要晚一点读 |
+| [definitions.ts](definitions.ts) | 递归发现业务定义并检查重复和格式 | 同名定义如何在流量进入前失败 |
+| [errors.ts](errors.ts) | 定义可以公开的错误和业务码 | 控制器为何只放行受控消息 |
+| [sanitize.ts](sanitize.ts) | 屏蔽敏感键和常见凭据文本，收窄技能异常 | 工具返回的 token 会变成什么 |
+| [http/sse.ts](http/sse.ts) | 管理响应断开、背压、空行分帧与唯一终止事件 | 为什么观察响应 close 而非请求读完 |
+| [llm/llm.gateway.ts](llm/llm.gateway.ts) | 将 chat 与 stream 分发到对应模型 | 默认别名在哪一步被替换 |
+| [llm/internal/load-llm-config.ts](llm/internal/load-llm-config.ts) | 按应用缓存实例、加载 use 或校验兼容配置 | 占位密钥如何阻止外发 |
+| [llm/providers/openai-compatible.ts](llm/providers/openai-compatible.ts) | 手写普通与流式 HTTP，按 index 累积调用片段 | 断在汉字中间的字节怎样保留 |
+
+### 声明和权限
+
+| 文件 | 负责什么 | 跟踪时看什么 |
+| --- | --- | --- |
+| [skill/skill.scanner.ts](skill/skill.scanner.ts) | 建立技能表并导出函数声明 | 哪些属性能发给模型 |
+| [skill/validate-input.ts](skill/validate-input.ts) | 启动时试编译 Schema，调用前校验输入 | 错误输入何时成为 442，何时成为 observation |
+| [agent/agent.scanner.ts](agent/agent.scanner.ts) | 校验纯声明并在 MCP 就绪后检查引用 | 缺可选工具与重复定义的处理有何差别 |
+| [tool/tool.registry.ts](tool/tool.registry.ts) | 维护所有来源的工具，防止名称覆盖 | 注册和授权分别在哪里 |
+| [tool/builtin/index.ts](tool/builtin/index.ts) | 枚举始终装配的内置工具工厂 | retrieve 为什么要单独按配置装配 |
+| [tool/internal/load-tool-config.ts](tool/internal/load-tool-config.ts) | 从业务配置构造服务方法白名单 | 未配置能调用哪些服务 |
+| [tool/builtin/service-invoke.tool.ts](tool/builtin/service-invoke.tool.ts) | 按 service.method 精确授权，用 Reflect.apply 保留方法的 this | project.getList 的 args 为何是数组 |
+| [tool/builtin/retrieve.tool.ts](tool/builtin/retrieve.tool.ts) | 仅接受 query，裁剪检索结果 | 为什么看不到向量或 topK 参数 |
+
+### 自研循环和共用生命周期
+
+| 文件 | 负责什么 | 跟踪时看什么 |
+| --- | --- | --- |
+| [runtime/runtime.types.ts](runtime/runtime.types.ts) | 自研决策结构、默认轮数、执行超时 | 工具耗时与模型轮次分别如何限制 |
+| [runtime/planner.ts](runtime/planner.ts) | 自研流式决策，识别原生调用或整段 JSON 兜底 | 兜底何时生成配对 ID |
+| [runtime/executor.ts](runtime/executor.ts) | 验授权、解析参数、校验、超时、清理返回值 | 单工具出错与整条链取消的分界 |
+| [runtime/orchestrator.ts](runtime/orchestrator.ts) | 自研 for 循环，保留给 nativeOrchestrator | 工具回执何时回到消息数组 |
+| [runtime/run-session.ts](runtime/run-session.ts) | 两种编排共用的运行边界，组消息、校验、挂钩、收尾 | finally 为什么只保存本级 Trace |
+| [trace/trace.service.ts](trace/trace.service.ts) | 按 runId 跟踪活跃运行，记录步骤归属并结束时落盘 | 子 step 如何找到所属 runId |
+
+### 当前 Agent 决策与编排
+
+| 文件 | 负责什么 | 跟踪时看什么 |
+| --- | --- | --- |
+| [lc-lg-runtime/internal/load-runtime-config.ts](lc-lg-runtime/internal/load-runtime-config.ts) | 解析模型轮次及委派深度上限 | 两种上限各自在哪生效 |
+| [langchain/skill-tool.adapter.ts](lc-lg-runtime/langchain/skill-tool.adapter.ts) | 将授权声明转换为 SDK 可绑定的工具 | 为什么不会在这里运行 execute |
+| [langchain/langchain-planner.ts](lc-lg-runtime/langchain/langchain-planner.ts) | 转换消息、绑定工具、合并模型流，返回 assistant | delta 从哪里发往页面 |
+| [langgraph/agent.state.ts](lc-lg-runtime/langgraph/agent.state.ts) | 定义追加型消息与步骤、覆盖型回执与计数 | 哪些字段只返回增量 |
+| [langgraph/agent.graph.ts](lc-lg-runtime/langgraph/agent.graph.ts) | 定义三个节点和条件边，记录执行与观察 | 最后一轮为何不会多发一次模型请求 |
+| [langgraph/langgraph-orchestrator.ts](lc-lg-runtime/langgraph/langgraph-orchestrator.ts) | 编译图、过滤委派权限、注入本次依赖、描述图结构 | 同一张图如何服务并发请求 |
+| [multi-agent/supervisor.ts](multi-agent/supervisor.ts) | 在启动时检查引用环、去重目标并注册工具 | 共享子节点与循环引用为何不同 |
+| [multi-agent/delegate.tool.ts](multi-agent/delegate.tool.ts) | 调用子运行并转发步骤，检查终态 | 为什么父会话、子文本都不跨边界 |
+
+### 外部协议与检索
+
+| 文件 | 负责什么 | 跟踪时看什么 |
+| --- | --- | --- |
+| [mcp/internal/load-mcp-config.ts](mcp/internal/load-mcp-config.ts) | 区分本地命令与远程地址 | 如何处理冲突配置 |
+| [mcp/internal/transport.ts](mcp/internal/transport.ts) | 标准流逐行读写、子进程收尾、HTTP 事件解码 | stderr 为什么不能并入 stdout |
+| [mcp/mcp.client.ts](mcp/mcp.client.ts) | 握手、会话头、按 id 分派回复、请求取消 | 通知是否需要等答复 |
+| [mcp/mcp.loader.ts](mcp/mcp.loader.ts) | 服务故障隔离、注册工具、管理信号 | 一个服务失败后其他工具能否用 |
+| [embedding/internal/load-embedding-config.ts](embedding/internal/load-embedding-config.ts) | 解析向量模型和批量限制 | 为什么聊天密钥可用仍可能无法灌库 |
+| [embedding/providers/openai-compatible.ts](embedding/providers/openai-compatible.ts) | 发 embeddings 请求并按返回序号对齐 | 批次响应乱序会影响哪篇文档 |
+| [embedding/embedding.gateway.ts](embedding/embedding.gateway.ts) | 分批、单次重试、校验向量形状 | 失败后索引是否已写入 |
+| [rag/internal/load-rag-config.ts](rag/internal/load-rag-config.ts) | 合并窗口参数和工具说明，检查语料真实路径 | 软链指到目录外会发生什么 |
+| [rag/chunker.ts](rag/chunker.ts) | 按码点重叠切分，允许业务替换实现 | 最后一片如何避免重复 |
+| [rag/retriever.ts](rag/retriever.ts) | 枚举文档、构建完整索引，按问题向量取近邻 | docId 何时生成，检索何时访问模型 |
+
+### 文件、记忆与评测
+
+| 文件 | 负责什么 | 跟踪时看什么 |
+| --- | --- | --- |
+| [store/internal/load-store-config.ts](store/internal/load-store-config.ts) | 首次使用时解析文件路径或自定义实现 | 旧项目为何可以没有 ai |
+| [store/internal/files.ts](store/internal/files.ts) | ID 检查、分区摘要、临时文件与原子替换 | 哪一步后才能让读者看到新版本 |
+| [store/file-trace.store.ts](store/file-trace.store.ts) | 在用户分区保存每次运行 | 其他用户持有 runId 为何仍读不到 |
+| [store/file-memory.store.ts](store/file-memory.store.ts) | 在用户与助手分区按 threadId 保存历史 | 切换助手能看到旧记录吗 |
+| [store/file-vector.store.ts](store/file-vector.store.ts) | 懒加载索引、余弦排序、替换后更新缓存 | 旧缓存何时失效 |
+| [memory/internal/load-memory-config.ts](memory/internal/load-memory-config.ts) | 归一化窗口，非法值回落到 20 | 单位是句子、轮数还是消息 |
+| [memory/thread.ts](memory/thread.ts) | 确定会话 ID，追加问答并裁剪 | 两条消息能存几轮 |
+| [memory/checkpoint.ts](memory/checkpoint.ts) | 隔离读写与窗口策略 | 磁盘记录过长时下一次会加载多少 |
+| [guardrail/internal/load-guardrail-config.ts](guardrail/internal/load-guardrail-config.ts) | 启动时编译规则 | 非法正则在哪个阶段报错 |
+| [guardrail/guardrail.ts](guardrail/guardrail.ts) | 执行关键词与正则检查 | 重复检查同一条输入是否稳定 |
+| [eval/assertions.ts](eval/assertions.ts) | 对步骤和输出做纯函数断言 | 为什么回答里写出工具名还会失败 |
+
+[九项演示与验收](../../sdd/part3-agent/walkthrough.md) 给出了从页面触发这些断点的顺序。

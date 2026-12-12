@@ -1,5 +1,7 @@
 # Part3 tasks · Agent Runtime Harness
 
+当前进度见 [T14 验收记录](walkthrough.md#回归账本)。按课次查源码版本与文档请看 [提交与教材索引](#提交与教材索引)。真实账号和供应商验收仍待完成。
+
 > 任务板。一节课只执行一条。前置：Part2 已完成。
 > 每条任务：先做「先修」里的裸脚本（learn.md），弄懂原理；再按 steps.md 贴施工单，正文不改，不追加口语。
 > 每条任务做完，回答 steps.md 该节末尾的「复盘」问题，答不上来就回到 learn.md 重跑。
@@ -102,3 +104,31 @@
 框架 55 项、demo 14 项、Chrome 和 6 个隔离 Eval 用例通过。Chrome 在子模型暂缓返回时已看到子步骤，随后看到两张委派卡片，核对父子回放。冻结目录与 T11 无差异。
 
 **问题与处理**　L9 用固定数组位置取回执失败，改为按 ID 关联。界面也按 ID 处理先到的子步骤。测试模型控制委派行为，真实模型能否稳定选择两个助手仍需单独验收。
+
+### [T14 · 九项能力演示、发布和复盘](walkthrough.md)
+
+源码与教学内容已落地。2026-12-13 最终复测为 xeno 55 项、elpis-demo 14 项、agent-demo 10 项，另有 Chrome 流程通过。verify:pack 两次通过。安装 tgz 的 demo 副本确认 dist 入口和断言导出、登录后的 agent/run、跨进程恢复、生产模板引用与 6 项隔离 Eval。旧页面在临时 SQLite 环境完成 CRUD、登录与登出。详情见 [回归账本](walkthrough.md#回归账本)。
+
+**尚未验收**　真实模型、真实 embedding、实际业务 A/B 账号及本机 PostgreSQL 数据读写尚未验证。不要用隔离通过数代替这些结果。配置就绪后从 [联调准备](walkthrough.md#联调前检查) 接续。
+
+### 提交与教材索引
+
+三个仓库各自提交。T0、T1 是既有合并提交，保留原历史。T6、T7 只变更业务仓库。T14 只改文档，包含本表、入门补课、逐文件地图、操作手册和问题记录。
+
+| 课次 | xeno | elpis-demo | 练习场及提交 |
+| --- | --- | --- | --- |
+| [T0 环境](lessons/T0.md) | 969c056 | fb1c894 | [L0](../../../agent-demo/README.md) 0dba2b7 |
+| [T1 契约](lessons/T1.md) | 969c056 | fb1c894 | 同上 |
+| [T2 流式模型](lessons/T2.md) | 342c64c | e1753b7 | [L1](../../../agent-demo/1-chat.mjs) 8c10dfb |
+| [T3 技能](lessons/T3.md) | 1a66f26 | 9b9e563 | [L2](../../../agent-demo/lessons/L2.md) 1347e52 |
+| [T4 工具与声明](lessons/T4.md) | 91d1b03 | ebccf97 | 复用 L2 |
+| [T5 自研循环](lessons/T5.md) | 0b19af2 | 3840db8 | [L3](../../../agent-demo/lessons/L3.md) 1731240 |
+| [T6 对话组件](../../../elpis-demo/docs/T6.md) | — | c3d4dca | 复用 L1 |
+| [T7 业务页面](../../../elpis-demo/docs/T7.md) | — | f054da1 | — |
+| [T8 MCP](lessons/T8.md) | 826c127 | 99ae903 | [L4](../../../agent-demo/lessons/L4.md) 4d32d51 |
+| [T9 RAG](lessons/T9.md) | de73867 | 3485140 | [L5](../../../agent-demo/lessons/L5.md) 904b98c |
+| [T10 会话](lessons/T10.md) | a7aacf3 | 29214b3 | 复用 L3 多轮 |
+| [T11 拦截与评测](lessons/T11.md) | efbf8c6 | 4954c20 | [思考题](learn.md#t11-的思考题不写脚本) |
+| [T12 图](lessons/T12.md) | a22f3bb | 7d428a6 | [L6](../../../agent-demo/lessons/L6.md) 19f9d25 · [L7](../../../agent-demo/lessons/L7.md) c57946c · [L8](../../../agent-demo/lessons/L8.md) 7825075 |
+| [T13 委派](lessons/T13.md) | 6090853 | 06f23bf | [L9](../../../agent-demo/lessons/L9.md) e5cb1a7 |
+| [T14 复盘](walkthrough.md) | 本次文档提交 | — | 全部练习 |

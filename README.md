@@ -1,5 +1,7 @@
 # xeno
 
+学习 Agent Runtime 可从 [九项实操与验收](sdd/part3-agent/walkthrough.md)、[逐文件源码地图](app/ai/README.md) 和 [配置与端点](#agent-runtime) 开始。
+
 ## 一个企业级全栈应用框架。
 
 包名：`xeno`。框架代码为 TypeScript（Node 原生类型剥离运行）；入口桥为根目录 `index.cjs`，公开 API 在 `xeno.ts`。业务项目仍可用 JavaScript，`require('xeno')` 写法不变。
@@ -376,3 +378,72 @@ npm run build:prod   # _ENV=production node build.js
 ### schema-search-bar 控件扩展
 1. 在 `app/widgets/schema-search-bar/complex-view` 下写控件
 2. 配置到 `app/widgets/schema-search-bar/search-item-config.js`
+
+## Agent Runtime
+
+业务工程用 [elpis-demo](../elpis-demo/README.md)，独立原理练习见 [agent-demo](../agent-demo/README.md)。新读者从 [前端到模型的一次请求](sdd/part3-agent/lessons/T2.md) 开始，再读 [逐文件地图](app/ai/README.md)、[实操与验收记录](sdd/part3-agent/walkthrough.md) 和 [任务板](sdd/part3-agent/tasks.md)。
+
+```mermaid
+flowchart TD
+  UI[业务 Vue 页面] --> API[Koa 校验和登录]
+  API --> Controller[AI Controller]
+  Controller --> Chat[普通聊天网关]
+  Controller --> Run[输入规则、会话、Trace]
+  Run --> Graph[LangGraph 编排]
+  Graph --> Plan[LangChain 决策]
+  Graph --> Exec[统一执行器]
+  Exec --> Skill[业务技能]
+  Exec --> Tools[服务调用、MCP、检索]
+  Exec --> Child[子任务]
+  Child --> Run
+  Run --> Store[业务配置的存储]
+  Tools --> Store
+```
+
+框架通过 extend 自动挂载 app.ai。调用方等待 ready，停止时用 close 释放本地资源。不使用 AI 的项目无需添加配置。开发使用 Node 24 和同级源码链接，正式安装经 [入口桥](index.cjs) 加载 dist。类型入口见 [public.d.ts](types/public.d.ts)。
+
+### 配置速查
+
+在业务 [默认配置](../elpis-demo/config/config.default.js) 的 ai 下设置。个人配置参考 [本地模板](../elpis-demo/config/config.local.example.js)，只在本机填密钥。普通对象递归合并，数组与正则整体替换。使用 use 时填相对于业务根的路径，模块默认导出构造函数。
+
+| ai 下的键 | 设置内容 | 缺省行为或边界 |
+| --- | --- | --- |
+| access.operators | 管理账号 ID 字符串数组 | 由业务登录中间件确认，默认无人有管理权限 |
+| llm | default 与 models，兼容模型填写 provider、baseURL、model、apiKey | 普通聊天可用 use，图版仅支持兼容模型 |
+| tool.serviceInvoke.allow | 允许的 service.method | 空名单拒绝全部 |
+| store.trace | path 或 use | 每次运行一份，按用户分区 |
+| store.memory | path 或 use、maxTurns | 按用户与助手分区，默认 20 条消息 |
+| store.vector | path 或 use、fixturesPath | 灌库只能访问配置的语料根 |
+| mcp | enabled 和 servers | 缺省不连接，单服选择 command 或 url |
+| embedding | default、models、batchSize | 默认每批 10 条，未配不注册检索工具 |
+| rag | chunk.size、chunk.overlap、topK、tool、chunker.use | 默认 500、80、4，配置修改后按需重建索引 |
+| runtime | maxIterations、maxDelegateDepth | 默认 5 轮、2 层，根深度 0 |
+| guardrail | blockedKeywords、blockedPatterns | 规则来自业务侧 |
+| eval | casesGlob、reportPath、apiBase | 业务命令与报告使用 |
+
+### HTTP 合同
+
+全部端点校验签名和登录。普通成功体为 `{ success, data, metadata }`，失败体为 `{ success: false, code, message }`。流式请求使用 POST 和 fetch，开流前错误仍返回 JSON。每次运行只产生一个 done 或 error，客户端断开时停止发送。
+
+| 路径 | 方法 | 输入和输出 |
+| --- | --- | --- |
+| /api/ai/chat | POST | message → output、model |
+| /api/ai/chat/stream | POST | message → delta、done |
+| /api/ai/skill/:name/invoke | POST | 管理员直接调试，body 为技能输入 |
+| /api/ai/tool/list | GET | 工具名、说明、Schema 和来源 |
+| /api/ai/agent/list | GET | Agent 声明与提示词摘要 |
+| /api/ai/agent/run | POST | agent、input、可选 threadId → runId、output、steps、threadId |
+| /api/ai/agent/run/stream | POST | 同上，step 和 delta 按产生顺序到达，done 内含完整结果 |
+| /api/ai/agent/graph | GET | 实际图的节点与边 |
+| /api/ai/trace/:runId | GET | 只读本人记录，找不到或无权查看均返回 40403 |
+| /api/ai/rag/ingest | POST | 管理员传空对象或业务根下的相对 path，返回 ingested、chunks |
+| /api/eval/report | GET | 仅 demo，管理员读取最近一次报告 |
+
+### 四种扩展
+
+1. **新增技能**。在业务 app/skills 下创建与 [project-query](../elpis-demo/app/skills/project-query.skill.ts) 同形的 *.skill.ts。用 SkillDefinition 标注对象，声明 inputSchema 并实现 execute。只返回完成任务必要的字段，身份取 ctx.userId。重启后核对扫描日志，再将名称加入目标 Agent 的 skills。
+2. **新增 Agent**。在 app/prompts 编写提示词，在 app/agents 新建 *.agent.ts，按 [项目助手](../elpis-demo/app/agents/project-assistant.agent.ts) 声明 skills、tools。委派另填 agents 并为子助手写明确 description。页面复用 [custom 菜单](../elpis-demo/model/agent/project/lab.js) 的 agentConfig。
+3. **新增 Provider**。兼容协议只新增模型别名。自定义协议可参考 [MockProvider](../elpis-demo/app/llm-providers/mock.provider.ts)，实现 chat 和 stream，将 use 指向该文件。按需处理 signal，测试普通正文与流式拼接相等。自定义协议不会自动接入 LangChain Planner。
+4. **新增 MCP 服务**。在 servers 增加唯一名称、启动命令与参数或远端 URL，敏感头只在本地配置。启动后从 tool/list 检查真实工具声明，按最小权限将所需名称加入目标 Agent。先验证允许路径，再检查越界、取消和关闭。
+
+在 xeno 运行 `npm run typecheck`、`npm run lint`、`npm test`。发布前在干净副本运行 `npm run verify:pack`，该脚本会构建、启动临时服务并清理包文件。demo 的隔离验证与真实账号联调条件见 [T14](sdd/part3-agent/walkthrough.md)。
