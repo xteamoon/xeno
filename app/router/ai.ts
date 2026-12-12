@@ -6,6 +6,7 @@ type AiController = InstanceType<ReturnType<typeof aiControllerFactory>>;
 
 export default (app: XenoApp, router: KoaRouter): void => {
 	const controller = app.controller.ai as AiController;
+	router.post('/api/ai/rag/ingest', ctx => controller.ingest(ctx));
 	router.post('/api/ai/agent/run', ctx => controller.run(ctx));
 	router.post('/api/ai/agent/run/stream', ctx => controller.run(ctx, true));
 	router.get('/api/ai/trace/:runId', ctx => controller.trace(ctx));

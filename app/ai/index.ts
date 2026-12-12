@@ -11,7 +11,13 @@ import { McpLoader } from './mcp/mcp.loader.ts';
 import { loadMcpConfig } from './mcp/internal/load-mcp-config.ts';
 import { Orchestrator } from './runtime/orchestrator.ts';
 import { TraceService } from './trace/trace.service.ts';
-import { resolveTraceStore } from './store/internal/load-store-config.ts';
+import { resolveStore, resolveTraceStore } from './store/internal/load-store-config.ts';
+import { FileVectorStore } from './store/file-vector.store.ts';
+import { EmbeddingGateway } from './embedding/embedding.gateway.ts';
+import { embeddingConfig } from './embedding/internal/load-embedding-config.ts';
+import { Retriever } from './rag/retriever.ts';
+import { resolveRagOptions } from './rag/internal/load-rag-config.ts';
+import { retrieveTool } from './tool/builtin/retrieve.tool.ts';
 
 /** 组合根。后续各层的实例和依赖统一在这里组装。 */
 export function createAiRuntime(app: XenoApp): AiRuntime {
@@ -19,6 +25,9 @@ export function createAiRuntime(app: XenoApp): AiRuntime {
 	skills.scan();
 	const tools = new ToolRegistry(skills);
 	for (const create of builtinTools) tools.register(create({ app }));
+	const rag = new Retriever(app, new EmbeddingGateway(app), () => resolveStore(app, 'vector', FileVectorStore));
+	if (embeddingConfig(app)) tools.register(retrieveTool(resolveRagOptions(app).tool, rag));
+	else if (app.config.ai) console.warn('[ai] 未配置 ai.embedding，retrieve 未启用');
 	const agents = new AgentScanner();
 	agents.scan();
 	const llm = new LlmGateway(app);
@@ -40,6 +49,7 @@ export function createAiRuntime(app: XenoApp): AiRuntime {
 	});
 
 	return {
+		rag,
 		skills,
 		tools,
 		agents,

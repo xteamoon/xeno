@@ -15,6 +15,9 @@ const run = {
 };
 
 const schema: RouterSchemaMap = {
+	'/api/ai/rag/ingest': { post: { body: {
+		type: 'object', properties: { path: text }, additionalProperties: false
+	} } },
 	'/api/ai/agent/run': { post: { body: run } },
 	'/api/ai/agent/run/stream': { post: { body: run } },
 	'/api/ai/chat': { post: { body } },

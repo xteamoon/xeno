@@ -72,6 +72,10 @@ export interface AgentDefinition {
 }
 
 export interface AiRuntime {
+	rag: {
+		ingestFromDirectory(dir?: string): Promise<{ ingested: number; chunks: number }>;
+		retrieve(query: string, signal?: AbortSignal): Promise<VectorHit[]>;
+	};
 	orchestrator: AgentRunner;
 	trace: TraceReader;
 	skills: SkillCatalog;
@@ -167,6 +171,29 @@ export interface LlmModelConfig {
 	model?: string;
 	apiKey?: string;
 	timeoutMs?: number;
+}
+
+export interface EmbeddingProvider {
+	embed(texts: string[], signal?: AbortSignal): Promise<number[][]>;
+}
+export interface VectorRecord {
+	id: string;
+	docId: string;
+	text: string;
+	embedding: number[];
+	meta?: Record<string, unknown>;
+}
+export interface VectorHit extends Omit<VectorRecord, 'embedding'> { score: number }
+export interface VectorStore {
+	replaceAll(records: VectorRecord[]): Promise<void>;
+	query(embedding: number[], topK: number): Promise<VectorHit[]>;
+}
+export interface Chunk { docId: string; index: number; text: string }
+export interface Chunker { chunk(text: string, meta: { docId: string }): Chunk[] }
+export interface RagOptions {
+	chunk: { size: number; overlap: number };
+	topK: number;
+	tool: { name: string; description: string };
 }
 
 export type StepType = 'plan' | 'skill' | 'tool' | 'observe' | 'final' | 'guardrail' | 'delegate';

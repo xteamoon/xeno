@@ -72,6 +72,13 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 		});
 	}
 
+	ingest(ctx: Context): Promise<void> {
+		return this.authorized(ctx, async () => {
+			const { path } = (ctx.request.body ?? {}) as { path?: string };
+			this.success(ctx, await app.ai.rag.ingestFromDirectory(path));
+		}, true);
+	}
+
 	trace(ctx: RouterContext): Promise<void> {
 		return this.authorized(ctx, async () => {
 			const record = await app.ai.trace.load(ctx.state.aiUserId, ctx.params.runId);
