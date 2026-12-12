@@ -12,6 +12,7 @@ export class AgentScanner implements AgentCatalog {
 	scan(dir = 'app/agents'): void {
 		this.definitions = scanDefinitions<AgentDefinition>(dir, 'agent', agent =>
 			names(agent.skills) && names(agent.tools) && !('execute' in agent)
+			&& (agent.agents === undefined || names(agent.agents))
 			&& [agent.description, agent.prompt, agent.model].every(value => value === undefined || typeof value === 'string'));
 	}
 

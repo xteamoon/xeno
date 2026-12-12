@@ -6,6 +6,10 @@ import { assertId } from '../store/internal/files.ts';
 type Pending = Omit<TraceRecord, 'output' | 'endedAt' | 'status'>;
 
 export class TraceService {
+	// 在 addStep 与 onStep 之间关联同一对象。未给原始 step 添加传输专用字段。
+	private readonly owners = new WeakMap<Step, string>();
+
+	runOf(step: Step) { return this.owners.get(step); }
 	private readonly active = new Map<string, { userId: string; record: Pending }>();
 	private readonly resolve: () => TraceStore;
 	private store?: TraceStore;
@@ -26,6 +30,7 @@ export class TraceService {
 	}
 
 	addStep(runId: string, step: Step): void {
+		this.owners.set(step, runId);
 		this.active.get(runId)?.record.steps.push(sanitize(step));
 	}
 

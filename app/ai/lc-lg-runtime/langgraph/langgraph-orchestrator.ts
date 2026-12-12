@@ -1,6 +1,8 @@
 import { AgentLifecycle, type Answer, type RuntimeDeps, type Session } from '../../runtime/run-session.ts';
 import type { LangChainPlanner } from '../langchain/langchain-planner.ts';
 import { compileAgentGraph, type GraphDeps } from './agent.graph.ts';
+import type { AgentDefinition } from '../../../../types/ai.d.ts';
+import { delegateName } from '../../multi-agent/delegate.tool.ts';
 
 export class LangGraphOrchestrator extends AgentLifecycle {
 	private readonly graph = compileAgentGraph();
@@ -11,6 +13,12 @@ export class LangGraphOrchestrator extends AgentLifecycle {
 		super(deps);
 		this.planner = planner;
 		this.maxIterations = maxIterations;
+	}
+
+	protected override declarations(agent: AgentDefinition) {
+		const regular = agent.tools.filter(name => this.deps.tools.get(name)?.source !== 'agent');
+		const children = (agent.agents ?? []).map(delegateName);
+		return super.declarations({ ...agent, tools: [...regular, ...children] });
 	}
 
 	describe() {

@@ -82,6 +82,8 @@ export interface SkillCatalog {
 }
 
 export interface AgentDefinition {
+	/** 可委派的子 Agent，普通 tools 不能授予委派权限。 */
+	agents?: string[];
 	/** demo 声明的唯一名称，供框架按名查找。 */
 	name: string;
 	/** demo 描述职责，供调用方选择 Agent。 */
@@ -238,7 +240,7 @@ export interface Step {
 	source?: ToolDefinition['source'];
 	status?: 'ok' | 'error' | 'blocked' | 'limited';
 	ms?: number;
-	meta?: Record<string, unknown>;
+	meta?: Record<string, unknown> & { runId?: string; parentRunId?: string; subRunId?: string; depth?: number };
 }
 
 export interface RunHooks {

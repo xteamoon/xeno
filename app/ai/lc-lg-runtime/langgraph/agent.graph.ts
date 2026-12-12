@@ -39,8 +39,12 @@ async function execute(state: State, config: RunnableConfig) {
 		const payload = result.ok ? result.output : { error: result.error };
 		const status = result.ok ? 'ok' : 'error';
 		receipts.push({ call, payload, status });
+		const delegated = result.source === 'agent';
+		const subRunId = delegated && result.ok ? (payload as { subRunId: string }).subRunId : undefined;
 		steps.push(await deps.recordStep({
-			type: result.kind, name: call.function.name, node: 'execute', round: state.iteration,
+			type: delegated ? 'delegate' : result.kind,
+			name: delegated ? call.function.name.slice('delegate_to_'.length) : call.function.name,
+			meta: subRunId ? { subRunId } : undefined, node: 'execute', round: state.iteration,
 			status, source: result.source, input: summary(result.input), output: summary(payload), ms: result.ms
 		}));
 	}

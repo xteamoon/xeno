@@ -101,8 +101,8 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 
 	listAgents(ctx: Context): Promise<void> {
 		return this.authorized(ctx, async () => {
-			const agents = app.ai.agents.list().map(({ name, description, prompt, skills, tools, model }): AgentInfo =>
-				({ name, description, prompt: prompt && [...prompt].slice(0, 80).join(''), skills, tools, model }));
+			const agents = app.ai.agents.list().map(({ name, description, prompt, skills, tools, model, agents }): AgentInfo =>
+				({ name, description, prompt: prompt && [...prompt].slice(0, 80).join(''), skills, tools, model, agents }));
 			this.success(ctx, agents);
 		});
 	}

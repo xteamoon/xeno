@@ -96,3 +96,9 @@
 框架 52 项、demo 13 项、Chrome 与 5 个隔离 Eval 用例通过。与 T11 比较，runtime 和 demo 页面零差异。独立副本 verify:pack 通过 require、302、445 与生产构建，生成 6 个 JS 分块。
 
 **问题与处理**　沿用 additional_kwargs 会触发 SDK 旧版工具消息警告，改用 AIMessage 的 tool_calls 和 invalid_tool_calls。首次全测曾出现一次 text/plain，单测与连续三次复跑及后续全测均通过，原因未确定。打包两次 ETARGET，刷新 pluginutils、nanoid 等过期元数据后通过。真实供应商仍待验证。
+
+### [T13 · 把子助手作为受限工具](lessons/T13.md)
+
+框架 55 项、demo 14 项、Chrome 和 6 个隔离 Eval 用例通过。Chrome 在子模型暂缓返回时已看到子步骤，随后看到两张委派卡片，核对父子回放。冻结目录与 T11 无差异。
+
+**问题与处理**　L9 用固定数组位置取回执失败，改为按 ID 关联。界面也按 ID 处理先到的子步骤。测试模型控制委派行为，真实模型能否稳定选择两个助手仍需单独验收。
