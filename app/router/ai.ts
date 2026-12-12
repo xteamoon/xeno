@@ -6,6 +6,7 @@ type AiController = InstanceType<ReturnType<typeof aiControllerFactory>>;
 
 export default (app: XenoApp, router: KoaRouter): void => {
 	const controller = app.controller.ai as AiController;
+	router.post('/api/ai/skill/:name/invoke', ctx => controller.invoke(ctx));
 	router.post('/api/ai/chat', ctx => controller.chat(ctx));
 	router.post('/api/ai/chat/stream', ctx => controller.chat(ctx, true));
 };

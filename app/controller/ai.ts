@@ -1,4 +1,7 @@
 import type { Context } from 'koa';
+import type { RouterContext } from 'koa-router';
+import { validateInput } from '../ai/skill/validate-input.ts';
+import { publicSkillError, sanitize } from '../ai/sanitize.ts';
 import type { XenoApp } from '../../types/app.ts';
 import type { LlmMessage, LlmStreamChunk } from '../../types/ai.d.ts';
 import baseControllerFactory from './base.ts';
@@ -39,6 +42,23 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 		} catch (error) {
 			this.fail(ctx, safeMessage(error), 50000);
 		}
+	}
+
+	invoke(ctx: RouterContext): Promise<void> {
+		return this.authorized(ctx, async () => {
+			const { name } = ctx.params;
+			const skill = app.ai.skills.get(name);
+			if (!skill) return this.fail(ctx, 'skill not found: ' + name, 40401);
+			const input = ctx.request.body;
+			const { ok, errors } = validateInput(skill.inputSchema, input);
+			if (!ok) return this.fail(ctx, 'skill input invalid: ' + errors, 442);
+			try {
+				const result = await skill.execute(input, { app, runId: 'invoke-' + Date.now() });
+				this.success(ctx, sanitize(result));
+			} catch (error) {
+				this.fail(ctx, publicSkillError(error), 50000);
+			}
+		}, true);
 	}
 
 	chat(ctx: Context, stream = false): Promise<void> {

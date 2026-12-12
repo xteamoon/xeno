@@ -25,10 +25,16 @@ export interface SkillDefinition {
 	name: string;
 	/** demo 说明何时调用该技能，供模型选择。 */
 	description: string;
-	/** demo 声明参数结构，供框架校验输入。 */
+	/** demo 使用 JSON Schema 声明参数结构，供框架校验输入。 */
 	inputSchema: JsonSchema;
-	/** demo 实现业务逻辑，框架传入参数和调用上下文并等待结果。 */
+	/** demo 实现业务逻辑，出错时 throw。仅明确标注的 publicMessage 可对外展示。 */
 	execute(input: unknown, ctx: SkillContext): Promise<unknown>;
+}
+
+export interface SkillCatalog {
+	list(): SkillDefinition[];
+	get(name: string): SkillDefinition | undefined;
+	toToolsPayload(names?: string[]): LlmToolSpec[];
 }
 
 export interface AgentDefinition {
@@ -47,6 +53,7 @@ export interface AgentDefinition {
 }
 
 export interface AiRuntime {
+	skills: SkillCatalog;
 	/** 框架根据模型别名选择提供方，未发起调用时无需模型配置。 */
 	llm: LlmProvider;
 	/** 框架提供的初始化信号，调用方可等待运行时就绪。 */
