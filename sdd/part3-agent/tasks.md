@@ -60,3 +60,9 @@
 框架 typecheck、lint 和 32 项测试通过。demo typecheck 和 8 项测试通过。隔离登录测试读取两个列表，验证真实 project.getList、拒绝未授权方法，独立测试验证 this 和调用计数。
 
 **问题与处理**　旧测试缺少启动阶段已加载的 config，出现 1 项失败。按实际生命周期补全测试对象，保留延迟挂载 logger 的回归检查。
+
+### [T5 · ReAct、双端点和用户分区 Trace](lessons/T5.md)
+
+框架 typecheck、lint 和 38 项测试通过。demo typecheck、9 项测试及单独重跑网络中断用例通过。模拟模型驱动真实项目读取、SSE、跨账号回放、HTTP 断开后的 aborted 与上一轮 completed 检查。
+
+**问题与处理**　Promise.withResolvers 在框架 ES2023 类型检查报 TS2550，改用普通 Promise 管理取消。通过等待 Trace 完成信号代替猜测中断后的落盘时间。

@@ -6,7 +6,17 @@ const body = {
 	required: ['message']
 };
 
+const text = { type: 'string', pattern: '\\S' };
+const run = {
+	type: 'object',
+	properties: { agent: text, input: text },
+	required: ['agent', 'input'],
+	additionalProperties: false
+};
+
 const schema: RouterSchemaMap = {
+	'/api/ai/agent/run': { post: { body: run } },
+	'/api/ai/agent/run/stream': { post: { body: run } },
 	'/api/ai/chat': { post: { body } },
 	'/api/ai/chat/stream': { post: { body } }
 };

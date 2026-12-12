@@ -1,0 +1,108 @@
+import type {
+	AgentCatalog, AgentDefinition, AgentRunner, LlmMessage, LlmToolCall, LlmToolSpec, RunHooks,
+	RunResult, SkillCatalog, Step, ToolCatalog, TraceStatus
+} from '../../../types/ai.d.ts';
+import type { TraceService } from '../trace/trace.service.ts';
+import type { Execution, Executor } from './executor.ts';
+import { toToolSpec } from '../skill/skill.scanner.ts';
+import { AiError } from '../errors.ts';
+import { cleanText, sanitize } from '../sanitize.ts';
+
+export interface RuntimeDeps {
+	agents: AgentCatalog;
+	skills: SkillCatalog;
+	tools: ToolCatalog;
+	trace: TraceService;
+	executor: Executor;
+	guard?: (input: string) => { rule: string; output: string } | undefined;
+}
+
+export interface Session {
+	runId: string;
+	agent: AgentDefinition;
+	messages: LlmMessage[];
+	tools: LlmToolSpec[];
+	hooks: RunHooks;
+	record(step: Omit<Step, 'at' | 'agent'>): Promise<Step>;
+	execute(call: LlmToolCall): Promise<Execution>;
+}
+
+export type Answer = { output: string; status: 'completed' | 'limited' };
+
+export function summary(value: unknown): unknown {
+	if (value === undefined) return;
+	const safe = sanitize(value);
+	const text = JSON.stringify(safe);
+	return Buffer.byteLength(text) > 2048 ? Buffer.from(text).subarray(0, 2045).toString('utf8') + '…' : safe;
+}
+
+// 一次运行的生命周期不依赖具体的循环实现。上下文全部在 run 的局部作用域里。
+export abstract class AgentLifecycle implements AgentRunner {
+	protected readonly deps: RuntimeDeps;
+
+	constructor(deps: RuntimeDeps) {
+		this.deps = deps;
+	}
+
+	protected abstract iterate(session: Session): Promise<Answer>;
+
+	protected declarations(agent: AgentDefinition): LlmToolSpec[] {
+		const { skills, tools } = this.deps;
+		const specs = skills.toToolsPayload(agent.skills);
+		for (const name of agent.tools) {
+			const tool = tools.get(name);
+			if (tool) specs.push(toToolSpec(tool));
+		}
+		return specs;
+	}
+
+	async run(agentName: string, input: string, hooks: RunHooks): Promise<RunResult> {
+		const { agents, trace, executor, guard } = this.deps;
+		const agent = agents.get(agentName);
+		if (!agent) throw new AiError('agent not found: ' + agentName, 40402);
+		if (!hooks.userId?.trim()) throw new AiError('请重新登录');
+		const runId = trace.start(hooks.userId, agentName, input);
+		const steps: Step[] = [];
+		let status: TraceStatus = 'error';
+		let output = '';
+		const record: Session['record'] = async data => {
+			hooks.signal?.throwIfAborted();
+			const step = sanitize({ ...data, at: Date.now(), agent: agentName });
+			steps.push(step);
+			trace.addStep(runId, step);
+			await hooks.onStep?.(step);
+			return step;
+		};
+		try {
+			hooks.signal?.throwIfAborted();
+			const blocked = guard?.(input);
+			if (blocked) {
+				await record({ type: 'guardrail', name: blocked.rule, status: 'blocked', round: 1 });
+				status = 'blocked';
+				output = blocked.output;
+				return { runId, output, steps };
+			}
+			const messages: LlmMessage[] = [];
+			if (agent.prompt) messages.push({ role: 'system', content: agent.prompt });
+			messages.push({ role: 'user', content: cleanText(input) });
+			const tools = this.declarations(agent);
+			const allowed = new Set(tools.map(tool => tool.function.name));
+			const answer = await this.iterate({
+				agent, messages, tools, hooks, runId, record,
+				execute: call => executor.execute(call, {
+					allowed, userId: hooks.userId, runId, agent: agentName, signal: hooks.signal,
+					depth: hooks.depth ?? 0, onStep: hooks.onStep
+				})
+			});
+			hooks.signal?.throwIfAborted();
+			output = cleanText(answer.output);
+			status = answer.status;
+			return { runId, output, steps };
+		} catch (error) {
+			if (hooks.signal?.aborted) status = 'aborted';
+			throw error;
+		} finally {
+			await trace.finish(runId, output, status);
+		}
+	}
+}

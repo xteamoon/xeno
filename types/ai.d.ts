@@ -12,6 +12,9 @@ export interface AiAppLike {
 }
 
 export interface SkillContext {
+	/** 登录中间件确认的身份，由框架注入，不取自模型参数。 */
+	userId: string;
+	signal?: AbortSignal;
 	/** 框架传入当前应用，供技能访问服务与配置。 */
 	app: AiAppLike;
 	/** 框架在一次运行中分配的标识，单独调试时可省略。 */
@@ -53,6 +56,8 @@ export interface AgentDefinition {
 }
 
 export interface AiRuntime {
+	orchestrator: AgentRunner;
+	trace: TraceReader;
 	skills: SkillCatalog;
 	tools: ToolCatalog;
 	agents: AgentCatalog;
@@ -65,8 +70,10 @@ export interface AiRuntime {
 }
 
 export interface ToolContext extends SkillContext {
-	/** 本次调用的取消信号，工具可以提前中止工作。 */
-	signal?: AbortSignal;
+	runId: string;
+	agent: string;
+	depth: number;
+	onStep?: RunHooks['onStep'];
 }
 
 export interface ToolDefinition extends Omit<SkillDefinition, 'execute'> {
@@ -145,3 +152,57 @@ export interface LlmModelConfig {
 	apiKey?: string;
 	timeoutMs?: number;
 }
+
+export type StepType = 'plan' | 'skill' | 'tool' | 'observe' | 'final' | 'guardrail' | 'delegate';
+export interface Step {
+	planner?: 'native' | 'langchain';
+	type: StepType;
+	round: number;
+	name: string;
+	agent: string;
+	at: number;
+	input?: unknown;
+	output?: unknown;
+	source?: ToolDefinition['source'];
+	status?: 'ok' | 'error' | 'blocked' | 'limited';
+	ms?: number;
+	meta?: Record<string, unknown>;
+}
+
+export interface RunHooks {
+	userId: string;
+	onStep?(step: Step): void | Promise<void>;
+	onDelta?(text: string): void | Promise<void>;
+	signal?: AbortSignal;
+	depth?: number;
+	parentRunId?: string;
+}
+
+export interface RunResult {
+	runId: string;
+	output: string;
+	steps: Step[];
+}
+
+export interface AgentRunner {
+	run(agentName: string, input: string, hooks: RunHooks): Promise<RunResult>;
+}
+export type TraceStatus = 'completed' | 'limited' | 'blocked' | 'aborted' | 'error';
+export interface TraceRecord extends RunResult {
+	agent: string;
+	input: string;
+	status: TraceStatus;
+	startedAt: number;
+	endedAt: number;
+}
+export interface TraceReader {
+	load(userId: string, runId: string): Promise<TraceRecord | undefined>;
+}
+export interface TraceStore extends TraceReader {
+	save(userId: string, record: TraceRecord): Promise<void>;
+}
+export type AgentStreamEvent =
+	| { event: 'step'; data: Step }
+	| { event: 'delta'; data: { text: string } }
+	| { event: 'done'; data: { success: true; data: RunResult; metadata: Record<string, unknown> } }
+	| { event: 'error'; data: { success: false; code: number; message: string } };

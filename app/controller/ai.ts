@@ -1,4 +1,5 @@
 import type { Context } from 'koa';
+import { AiError } from '../ai/errors.ts';
 import type { AgentInfo, ToolInfo } from '../../types/ai.d.ts';
 import type { RouterContext } from 'koa-router';
 import { validateInput } from '../ai/skill/validate-input.ts';
@@ -11,6 +12,7 @@ import { LlmConfigError, resolveLlmConfig } from '../ai/llm/internal/load-llm-co
 import { LlmResponseError } from '../ai/llm/providers/openai-compatible.ts';
 
 function safeMessage(error: unknown): string {
+	if (error instanceof AiError) return error.message;
 	if (error instanceof LlmConfigError || error instanceof LlmResponseError) return error.message;
 	return '模型服务暂时不可用，请稍后重试';
 }
@@ -41,8 +43,41 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 			await app.ai.ready;
 			await handle();
 		} catch (error) {
-			this.fail(ctx, safeMessage(error), 50000);
+			this.fail(ctx, safeMessage(error), error instanceof AiError ? error.code : 50000);
 		}
+	}
+
+	run(ctx: Context, streaming = false): Promise<void> {
+		return this.authorized(ctx, async () => {
+			const { agent, input } = (ctx.request.body ?? {}) as { agent: string; input: string };
+			if (typeof agent !== 'string' || !agent.trim() || typeof input !== 'string' || !input.trim()) {
+				throw new AiError('请填写 agent 和 input', 442);
+			}
+			if (!app.ai.agents.get(agent)) throw new AiError('agent not found: ' + agent, 40402);
+			const signal = responseSignal(ctx);
+			if (signal.aborted) return;
+			const userId = ctx.state.aiUserId;
+			if (!streaming) {
+				this.success(ctx, await app.ai.orchestrator.run(agent, input, { userId, signal }));
+				return;
+			}
+			const stream = openSse(ctx, signal);
+			void app.ai.orchestrator.run(agent, input, {
+				userId, signal,
+				onStep: step => stream.send('step', step),
+				onDelta: text => stream.send('delta', { text })
+			}).then(data => stream.send('done', { success: true, data, metadata: {} }))
+				.catch(error => stream.send('error', { success: false, code: 50000, message: safeMessage(error) }))
+				.finally(stream.close);
+		});
+	}
+
+	trace(ctx: RouterContext): Promise<void> {
+		return this.authorized(ctx, async () => {
+			const record = await app.ai.trace.load(ctx.state.aiUserId, ctx.params.runId);
+			if (!record) return this.fail(ctx, 'trace not found', 40403);
+			this.success(ctx, record);
+		});
 	}
 
 	listTools(ctx: Context): Promise<void> {
@@ -70,7 +105,7 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 			const { ok, errors } = validateInput(skill.inputSchema, input);
 			if (!ok) return this.fail(ctx, 'skill input invalid: ' + errors, 442);
 			try {
-				const result = await skill.execute(input, { app, runId: 'invoke-' + Date.now() });
+				const result = await skill.execute(input, { app, userId: ctx.state.aiUserId, runId: 'invoke-' + Date.now() });
 				this.success(ctx, sanitize(result));
 			} catch (error) {
 				this.fail(ctx, publicSkillError(error), 50000);

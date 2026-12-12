@@ -5,6 +5,11 @@ import { SkillScanner } from './skill/skill.scanner.ts';
 import { AgentScanner } from './agent/agent.scanner.ts';
 import { ToolRegistry } from './tool/tool.registry.ts';
 import { builtinTools } from './tool/builtin/index.ts';
+import { Planner } from './runtime/planner.ts';
+import { Executor } from './runtime/executor.ts';
+import { Orchestrator } from './runtime/orchestrator.ts';
+import { TraceService } from './trace/trace.service.ts';
+import { resolveTraceStore } from './store/internal/load-store-config.ts';
 
 /** 组合根。后续各层的实例和依赖统一在这里组装。 */
 export function createAiRuntime(app: XenoApp): AiRuntime {
@@ -14,6 +19,11 @@ export function createAiRuntime(app: XenoApp): AiRuntime {
 	for (const create of builtinTools) tools.register(create({ app }));
 	const agents = new AgentScanner();
 	agents.scan();
+	const llm = new LlmGateway(app);
+	const trace = new TraceService(() => resolveTraceStore(app));
+	const planner = new Planner(llm);
+	const executor = new Executor({ app, skills, tools });
+	const orchestrator = new Orchestrator({ planner, executor, agents, skills, tools, trace });
 	// extend 可能先加载 ai 再加载 logger，等同步挂载结束后再访问日志实例。
 	const ready = Promise.resolve().then(() => {
 		if (skills.list().length) {
@@ -29,7 +39,9 @@ export function createAiRuntime(app: XenoApp): AiRuntime {
 		skills,
 		tools,
 		agents,
-		llm: new LlmGateway(app),
+		llm,
+		orchestrator,
+		trace,
 		ready,
 		async close() {
 			// T1 尚未持有需要释放的资源。
