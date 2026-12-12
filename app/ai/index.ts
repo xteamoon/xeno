@@ -7,6 +7,8 @@ import { ToolRegistry } from './tool/tool.registry.ts';
 import { builtinTools } from './tool/builtin/index.ts';
 import { Planner } from './runtime/planner.ts';
 import { Executor } from './runtime/executor.ts';
+import { Guardrail } from './guardrail/guardrail.ts';
+import { loadGuardrailConfig } from './guardrail/internal/load-guardrail-config.ts';
 import { McpLoader } from './mcp/mcp.loader.ts';
 import { loadMcpConfig } from './mcp/internal/load-mcp-config.ts';
 import { Orchestrator } from './runtime/orchestrator.ts';
@@ -38,7 +40,12 @@ export function createAiRuntime(app: XenoApp): AiRuntime {
 	const planner = new Planner(llm);
 	const executor = new Executor({ app, skills, tools });
 	const memory = new Checkpoint(() => resolveStore(app, 'memory', FileMemoryStore), resolveMaxTurns(app));
-	const orchestrator = new Orchestrator({ planner, executor, agents, skills, tools, trace, memory });
+	const guardrail = new Guardrail(loadGuardrailConfig(app));
+	const guard = (input: string) => {
+		const result = guardrail.check(input);
+		if (!result.safe) return { rule: result.reason!, output: '这个请求触发了输入限制，请换一种方式提问。' };
+	};
+	const orchestrator = new Orchestrator({ planner, executor, agents, skills, tools, trace, memory, guard });
 	// extend 可能先加载 ai 再加载 logger，等同步挂载结束后再访问日志实例。
 	const mcp = new McpLoader(loadMcpConfig(app));
 	const ready = Promise.resolve().then(async () => {

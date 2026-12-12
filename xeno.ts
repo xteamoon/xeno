@@ -1,5 +1,6 @@
 // xeno 公开 API（经 index.cjs 入口桥导出给业务项目）
 import XenoCore from './xeno-core/index.ts';
+import * as assertions from './app/ai/eval/assertions.ts';
 import FEBuildDev from './app/vite/dev.ts';
 import FEBuildProd from './app/vite/prod.ts';
 import controllerBase from './app/controller/base.ts';
@@ -9,6 +10,7 @@ import type { XenoApp, XenoOptions } from './types/app.ts';
 export type { XenoApp, XenoOptions };
 
 export default {
+	ai: { assertions },
 	/**
 	 * 服务端基础
 	 */

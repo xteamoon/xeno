@@ -1,6 +1,31 @@
 /** demo 用 JSON Schema 描述输入，框架负责校验。 */
 export type JsonSchema = Record<string, unknown>;
 
+export interface GuardrailRuleSet { blockedKeywords?: string[]; blockedPatterns?: (RegExp | string)[] }
+export interface GuardrailCheckResult { safe: boolean; reason?: string }
+export interface AssertSpec {
+	stepsContain?: string[];
+	outputNotEmpty?: boolean;
+	guardrailBlocked?: boolean;
+	outputContainsAny?: string[];
+}
+export interface EvalCase {
+	id: string;
+	agent: string;
+	input?: string;
+	turns?: Array<{ input: string; assert?: AssertSpec }>;
+	assert?: AssertSpec;
+}
+export interface EvalSuite { name: string; cases: EvalCase[] }
+export interface EvalResult { id: string; pass: boolean; reason?: string; runId?: string }
+export interface Assertions {
+	stepsContain(steps: Step[], names: string[]): boolean;
+	guardrailBlocked(steps: Step[]): boolean;
+	outputNotEmpty(output: string): boolean;
+	outputContainsAny(output: string, needles: string[]): boolean;
+	runAssertions(result: Pick<RunResult, 'steps' | 'output'>, spec: AssertSpec): { pass: boolean; reason?: string };
+}
+
 export interface McpServerConfig {
 	name: string;
 	timeoutMs?: number;
