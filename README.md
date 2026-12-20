@@ -1,5 +1,9 @@
 # xeno
 
+专学 AI 和 Agent，先读[一天吃透 Xeno 的 AI 与 Agent](sdd/one-day/agent.md)。在同级安装了 `elpis-demo` 的工作区，用 Node 24 运行 `node sdd/one-day/agent-lab.mjs jd`，逐轮看模型请求、工具回执、SSE 和持久化结果。
+
+前端工程师可以从[一天读懂 Xeno](sdd/one-day/README.md)开始，在同一个项目上跟踪商品页和 Agent 请求。已安装同级 `elpis-demo` 时，在本仓库运行 `node sdd/one-day/lab.mjs` 即可离线练习。
+
 学习 Agent Runtime 可从 [九项实操与验收](sdd/part3-agent/walkthrough.md)、[逐文件源码地图](app/ai/README.md) 和 [配置与端点](#agent-runtime) 开始。
 
 ## 一个企业级全栈应用框架。

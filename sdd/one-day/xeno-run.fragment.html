@@ -1,0 +1,162 @@
+<div id="xeno-run-scope">
+  <style>
+    #xeno-run-scope{--x1:var(--viz-series-1);--x2:var(--viz-series-2);--thin:color-mix(in srgb,var(--foreground) 32%,var(--background));--soft:color-mix(in srgb,var(--foreground) 7%,var(--background));container-type:inline-size}
+    #xeno-run-scope .x-plates{display:grid;grid-template-columns:minmax(0,1fr) 8% minmax(0,1fr) 8% minmax(0,1fr);align-items:start;gap:0;margin:16px 0 18px}
+    #xeno-run-scope .x-stage{display:grid;justify-items:center;text-align:center;gap:4px;min-width:0}
+    #xeno-run-scope .x-draw{height:106px;width:100%;max-width:178px;display:block;stroke-linecap:round;stroke-linejoin:round;fill:none;stroke:var(--thin);stroke-width:1.1}
+    #xeno-run-scope .x-bridge{height:106px;width:100%;stroke:var(--thin);fill:none;stroke-width:1.5}
+    #xeno-run-scope .x-down{display:none}
+    #xeno-run-scope .x-face{fill:var(--background)}
+    #xeno-run-scope .x-shade{fill:var(--soft)}
+    #xeno-run-scope .x-ink{stroke:var(--x1);fill:color-mix(in srgb,var(--x1) 14%,var(--background))}
+    #xeno-run-scope .x-paper{stroke:var(--x2);fill:color-mix(in srgb,var(--x2) 16%,var(--background))}
+    #xeno-run-scope .x-cue{font-weight:500;overflow-wrap:anywhere}
+    #xeno-run-scope .x-sub{margin-top:3px;overflow-wrap:anywhere}
+    #xeno-run-scope .x-track{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:10px}
+    #xeno-run-scope .x-event{font:12px/1.65 ui-monospace,monospace;display:inline-flex;align-items:center;gap:6px;padding:3px 7px;border-radius:5px;background:color-mix(in srgb,var(--x1) 11%,var(--background));color:var(--foreground)}
+    #xeno-run-scope .x-event[data-wire]{background:color-mix(in srgb,var(--x2) 13%,var(--background))}
+    #xeno-run-scope .x-event:before{content:"";background:var(--x1);height:6px;width:6px;border-radius:50%}
+    #xeno-run-scope .x-event[data-wire]:before{background:var(--x2);border-radius:1px}
+    #xeno-run-scope .x-track .x-next{color:var(--muted-foreground)}
+    #xeno-run-scope .x-dim{opacity:.22}
+    #xeno-run-scope .x-label{margin:12px 0 4px;font-weight:500}
+    @container(max-width:560px){
+      #xeno-run-scope .x-plates{display:block}
+      #xeno-run-scope .x-stage{grid-template-columns:42% 1fr;gap:10px;text-align:left;justify-items:start;align-items:center}
+      #xeno-run-scope .x-draw{height:82px;max-width:none}
+      #xeno-run-scope .x-bridge{height:26px;width:42%;display:block}
+      #xeno-run-scope .x-across{display:none}
+      #xeno-run-scope .x-down{display:block}
+    }
+  </style>
+  <h3>项目助手的一次运行</h3>
+  <div class="viz-controls" role="group" aria-label="实验场景" style="margin-top:12px">
+    <button class="btn" type="button" aria-pressed="true">查询 jd</button>
+    <button class="btn" type="button" aria-pressed="false">同会话追问</button>
+    <button class="btn" type="button" aria-pressed="false">工具错参</button>
+    <button class="btn" type="button" aria-pressed="false">输入拦截</button>
+  </div>
+  <div aria-live="polite">
+    <div class="x-plates">
+      <div class="x-stage">
+        <svg class="x-draw" viewBox="0 0 178 106" aria-hidden="true">
+          <defs><marker id="x-run-head" orient="auto" markerUnits="userSpaceOnUse" refX="8" refY="5" markerWidth="10" markerHeight="10"><path d="M1 1L8 5 1 9" fill="none" stroke="var(--thin)" stroke-width="1.5" stroke-linecap="round"/></marker></defs>
+          <g transform="matrix(1 .2 -.43 .78 39 5)">
+            <path d="M0 87H126l1 4H1Z M126 0l1 4v87l-1-4Z" class="x-shade"/>
+            <rect width="126" height="87" rx="4" class="x-face"/>
+            <path d="M0 15H126M9 7h2m4 0h2m4 0h2" stroke-width="2"/>
+            <rect x="63" y="24" width="53" height="12" rx="4" class="x-ink"/>
+            <path d="M12 44H67M12 50H44" stroke-width="2" stroke="var(--x1)"/>
+            <rect x="10" y="60" width="106" height="18" rx="4"/>
+            <path d="M16 69H46" stroke-width="2"/>
+            <rect x="96" y="63" width="15" height="12" rx="2" fill="var(--x1)" stroke="none"/>
+            <path d="M100 69H107M104 66L107 69L104 72" stroke="var(--background)" stroke-width="1.5"/>
+          </g>
+        </svg>
+        <div><div class="x-cue">Vue · AgentChat</div><div id="xr-question" class="x-sub text-small">查询 jd 项目</div></div>
+      </div>
+      <svg class="x-bridge" aria-hidden="true">
+        <line class="x-across" x1="2%" y1="50%" x2="98%" y2="50%" marker-end="url(#x-run-head)"/>
+        <line class="x-down" x1="50%" y1="5%" x2="50%" y2="94%" marker-end="url(#x-run-head)"/>
+      </svg>
+      <div class="x-stage">
+        <svg class="x-draw" viewBox="0 0 178 106" aria-hidden="true">
+          <g transform="matrix(1 .2 -.43 .78 39 5)">
+            <path d="M0 87H126l1 4H1Z M126 0l1 4v87l-1-4Z" class="x-shade"/>
+            <rect width="126" height="87" rx="5" class="x-face"/>
+            <path d="M8 19H30" stroke="var(--x1)" stroke-width="2"/>
+            <rect x="7" y="14" width="10" height="10" rx="2" class="x-ink"/>
+            <g id="xr-plan">
+              <rect x="30" y="9" width="39" height="20" rx="6" class="x-ink"/>
+              <path d="M39 17H59M39 22H51" stroke="var(--x1)" stroke-width="2"/>
+              <path d="M69 19H106V42M101 37L106 42L111 37" stroke-width="2" stroke="var(--x1)"/>
+              <circle cx="106" cy="50" r="7" class="x-ink"/>
+            </g>
+            <g id="xr-tool">
+              <path d="M50 29V61M45 56L50 61L55 56M73 70H17V28M12 33L17 28L22 33" stroke="var(--x2)" stroke-width="1.8"/>
+              <rect x="35" y="61" width="31" height="17" rx="4" class="x-paper"/>
+              <rect x="81" y="61" width="31" height="17" rx="4" class="x-paper"/>
+              <path d="M69 70H80M75 65L80 70L75 75M89 70H104" stroke="var(--x2)" stroke-width="1.8"/>
+            </g>
+          </g>
+        </svg>
+        <div><div class="x-cue">Koa · Agent 运行时</div><div id="xr-work" class="x-sub text-small">2 次决策 · 1 次技能执行</div></div>
+      </div>
+      <svg class="x-bridge" aria-hidden="true">
+        <line class="x-across" x1="2%" y1="50%" x2="98%" y2="50%" marker-end="url(#x-run-head)"/>
+        <line class="x-down" x1="50%" y1="5%" x2="50%" y2="94%" marker-end="url(#x-run-head)"/>
+      </svg>
+      <div class="x-stage">
+        <svg class="x-draw" viewBox="0 0 178 106" aria-hidden="true">
+          <g transform="matrix(1 .2 -.43 .78 42 4)">
+            <path class="x-shade" d="M1 78H112v6H1Z"/>
+            <path class="x-face" d="M1 13H45L56 23H112V78H1Z"/>
+            <path d="M9 31H104M9 46H104M9 61H104M23 31V78" stroke="var(--thin)"/>
+            <path d="M11 38H17M11 54H17M11 68H17M31 38H67M31 54H60M31 68H77" stroke-width="2.7" stroke="var(--x1)"/>
+            <g id="xr-history">
+              <path d="M74 18H113L125 30V77H74Z" class="x-paper"/>
+              <path d="M113 18V30H125" stroke="var(--x2)"/>
+              <path d="M83 40H114M83 47H105M83 58H114M83 65H99" stroke-width="2" stroke="var(--x2)"/>
+            </g>
+          </g>
+        </svg>
+        <div><div id="xr-trace" class="x-cue">Trace · completed</div><div id="xr-memory" class="x-sub text-small">Memory 追加 2 条消息</div></div>
+      </div>
+    </div>
+    <hr>
+    <div class="x-label">浏览器收到的 SSE 事件</div>
+    <div class="x-track" id="xr-stream"></div>
+    <div class="text-small" id="xr-output" style="margin-top:12px"></div>
+  </div>
+</div>
+<script>
+(()=>{
+  const scope=document.getElementById('xeno-run-scope')
+  const el=id=>scope.querySelector('#xr-'+id)
+  const buttons=[...scope.querySelectorAll('button')]
+  const scenarios=[
+    ['查询 jd 项目','2 次决策 · 1 次技能执行','completed','京东',['plan 1','skill','observe','plan 2','delta','final','done']],
+    ['追问','1 次决策 · 读取历史','completed','京东',['plan 1','delta','final','done']],
+    ['错参','2 次决策 · 参数校验失败','completed','工具参数无效，projKey 应为字符串',['plan 1','skill ✕','observe ✕','plan 2','delta','final','done']],
+    ['命中输入规则','0 次决策 · 提前返回','blocked','这个请求触发了输入限制，请换一种方式提问。',['guardrail','done']]
+  ]
+  function select(index,save){
+    if(!Number.isInteger(index)||!scenarios[index]) index=0
+    const [question,action,status,output,events]=scenarios[index]
+    buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(index===i)))
+    el('question').textContent=question
+    el('work').textContent=action
+    el('trace').textContent='Trace · '+status
+    el('memory').textContent=index===3?'Memory 无变化':'Memory 追加 2 条消息'
+    el('history').classList.toggle('x-dim',index===3)
+    el('plan').classList.toggle('x-dim',index===3)
+    el('tool').classList.toggle('x-dim',index===3||index===1)
+    el('output').textContent='最终回答　'+output
+    const target=el('stream')
+    target.replaceChildren()
+    events.forEach((label,i)=>{
+      if(i){
+        const arrow=document.createElement('span')
+        arrow.setAttribute('aria-hidden','true')
+        arrow.className='x-next'
+        arrow.textContent='→'
+        target.append(arrow)
+      }
+      const event=document.createElement('span')
+      event.className='x-event'
+      const wire=label==='delta'||label==='done'
+      if(wire)event.setAttribute('data-wire','')
+      event.textContent=label
+      event.setAttribute('data-tooltip',wire?(label==='done'?'完整运行结果':'正文增量'):'step · '+label)
+      target.append(event)
+    })
+    if(save&&window.openai?.setWidgetState)window.openai.setWidgetState({modelContent:{scenario:question},privateContent:{index}}).catch(()=>{})
+  }
+  buttons.forEach((b,i)=>b.addEventListener('click',()=>select(i,true)))
+  select(window.openai?.widgetState?.privateContent?.index,false)
+  window.addEventListener('openai:set_globals',event=>{
+    const state=event.detail?.globals?.widgetState
+    if(state)select(state.privateContent?.index,false)
+  })
+})()
+</script>
