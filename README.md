@@ -8,6 +8,8 @@
 
 继续学[可靠会话](sdd/part4-threads/walkthrough.md)。用 Node 24 运行 `node sdd/part4-threads/lab.mjs`，观察应用重启后恢复、续问、拒绝过时删除和单独保留 Trace 的全过程。
 
+学习[框架性能与架构](sdd/part5-performance/walkthrough.md)，先跑 `node sdd/part5-performance/check.mjs` 检查校验、续问、分页和流式输出的工作量，再加 `--compare` 从 Git 导出两版做同机对照。整个实验不请求外部模型。
+
 ## 一个企业级全栈应用框架。
 
 包名：`xeno`。框架代码为 TypeScript（Node 原生类型剥离运行）；入口桥为根目录 `index.cjs`，公开 API 在 `xeno.ts`。业务项目仍可用 JavaScript，`require('xeno')` 写法不变。
@@ -450,6 +452,8 @@ flowchart TD
 | /api/eval/report | GET | 仅 demo，管理员读取最近一次报告 |
 
 同一运行时中，公开 runner 按「用户、Agent、threadId」串行执行每次根运行。等待中断不启动模型。`app.ai.threads` 的 list、get、delete 使用服务端确认的身份。缺失或无权访问的会话返回 40404，版本冲突返回 40901，队满或等候超时返回 42901。单实例适用范围、旧存储驱动和实际用例见 [Part4](sdd/part4-threads/walkthrough.md)。
+
+Part5 在同一次明确续问内复用队首检查的窗口。默认文件驱动只缓存排序键，每个实例最近 16 个分区各最多保留 2048 条，深页超出范围时扫描目录。多个进程同时写同一目录时请换用能协调更新的业务存储。静态请求和工具规则在加载时复制，改变规则请替换声明或重建注册表。参见[逐项实验与代价](sdd/part5-performance/learn.md)。
 
 ### 四种扩展
 

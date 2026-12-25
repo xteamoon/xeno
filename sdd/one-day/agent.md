@@ -2,7 +2,7 @@
 
 **从「查询 jd 项目」开始。** 用户只发了一句话，模型被调用两次，业务函数只执行一次。你今天要能在第二次请求里找到「京东」第一次出现的位置，解释谁有权让它出现，最后亲手改变这一过程。
 
-以 `xeno@6116fe2`（下文称 X）与同级 `elpis-demo@06f23bf`（E）为准。X 提供运行时，E 提供助手、提示词、技能和页面。第三个仓库 [agent-demo](../../../agent-demo/README.md) 用来手写原理，线上请求不经过它。所有源码链接均相对本文，行号对应上述版本。
+以 `xeno@6116fe2`（下文称 X）与同级 `elpis-demo@06f23bf`（E）为准。X 提供运行时，E 提供助手、提示词、技能和页面。第三个仓库 [agent-demo](../../../agent-demo/README.md) 用来手写原理，线上请求不经过它。所有源码链接均相对本文，原示例保留上述基线，相关跳转已按 [Part4 会话](../part4-threads/walkthrough.md) 和 [Part5 性能](../part5-performance/walkthrough.md) 更新。源码练习与安装包模式的入口检查见[实验运行环境](lab-runtime.mjs)。
 
 <a id="start"></a>
 
@@ -39,9 +39,9 @@ fnm use 24
 node sdd/one-day/agent-lab.mjs all
 ```
 
-新机器先在 X、E 依次安装依赖，在 E 执行 `node -p "require.resolve('xeno')"` 确认指向同级 `xeno/index.cjs`。本实验用 [E 的测试应用](../../../elpis-demo/test/helpers/application.mjs#L14)，在本机临时端口运行真实中间件、路由、编排、项目服务、流解析和临时文件存储。登录用户、[模型决策](agent-lab.mjs#L49)和 [Embedding](../../../elpis-demo/test/helpers/embedding.cjs) 用测试替身，无需密钥或真实数据库。MCP 默认关闭，因此启动时提示找不到 `list_directory` 是预期现象。
+新机器先在 X、E 依次安装依赖，在 E 执行 `node -p "require.resolve('xeno')"` 确认指向同级 `xeno/index.cjs`。本实验用 [E 的测试应用](../../../elpis-demo/test/helpers/application.mjs#L14)，在本机临时端口运行真实中间件、路由、编排、项目服务、流解析和临时文件存储。登录用户、[模型决策](agent-lab.mjs#L42)和 [Embedding](../../../elpis-demo/test/helpers/embedding.cjs) 用测试替身，无需密钥或真实数据库。MCP 默认关闭，因此启动时提示找不到 `list_directory` 是预期现象。
 
-[实验入口](agent-lab.mjs#L91) 把模型收到的 `messages/tools`、模拟端产出的 `parts`、页面解析出的事件、实际 `project.get` 参数、落盘 Trace 和线程前后快照放在一起。[断言](agent-lab.mjs#L177) 检查运行时行为。`parts` 是[模拟服务封装成协议帧之前](../../../elpis-demo/test/helpers/model.mjs)的片段。模型会不会自己选对工具，需要用真实模型另做评测。
+[实验入口](agent-lab.mjs#L84) 把模型收到的 `messages/tools`、模拟端产出的 `parts`、页面解析出的事件、实际 `project.get` 参数、落盘 Trace 和线程前后快照放在一起。[断言](agent-lab.mjs#L170) 检查运行时行为。`parts` 是[模拟服务封装成协议帧之前](../../../elpis-demo/test/helpers/model.mjs)的片段。模型会不会自己选对工具，需要用真实模型另做评测。
 
 想对照完整数据，可用 `node sdd/one-day/agent-lab.mjs all --save=./agent-samples.json`。只新建文件，目标存在时会报错。临时存储随测试清理，导出的文件保留。
 
@@ -73,19 +73,19 @@ flowchart TB
 
 | POST 路径（省略 `/api/ai`） | 关键差别 | 先读 |
 | --- | --- | --- |
-| `/chat`、`/chat/stream` | 从一个 `message` 建一条 user 消息。当前接口没有 Agent 记忆、工具循环和 Trace。`chat` 返回「缺少项目数据」是实验设定 | [chat](../../app/controller/ai.ts#L127) → [LlmGateway](../../app/ai/llm/llm.gateway.ts) |
+| `/chat`、`/chat/stream` | 从一个 `message` 建一条 user 消息。当前接口没有 Agent 记忆、工具循环和 Trace。`chat` 返回「缺少项目数据」是实验设定 | [chat](../../app/controller/ai.ts#L147) → [LlmGateway](../../app/ai/llm/llm.gateway.ts) |
 | `/agent/run`、`/agent/run/stream` | 接收 `agent/input/threadId?`。都走同一个 `app.ai.orchestrator.run`，一个等 JSON，一个订阅事件。`direct` 也经过这里，虽然模型直接说「你好」 | [run](../../app/controller/ai.ts#L50) → [生命周期](../../app/ai/runtime/run-session.ts#L62) |
-| `/skill/:name/invoke` | 要管理权限，按名称找 Skill、校验后直接执行。可单测技能，不能据此证明某个助手得到授权 | [invoke](../../app/controller/ai.ts#L110) |
+| `/skill/:name/invoke` | 要管理权限，按名称找 Skill、校验后直接执行。可单测技能，不能据此证明某个助手得到授权 | [invoke](../../app/controller/ai.ts#L130) |
 
 从 [路由](../../app/router/ai.ts#L7) 跳到 [请求校验](../../app/router-schema/ai.ts#L9) 和 [authorized](../../app/controller/ai.ts#L38)。E 的[认证中间件](../../../elpis-demo/app/middleware/auth-token-verify.js#L30)设置 `ctx.state.aiUserId` 和管理能力。模型参数里即使带一个 userId，也替代不了上下文里的登录身份。
 
-**定位题**　接了自定义 `use` 后 Chat 正常，Agent 失败，先看哪？[配置解析](../../app/ai/llm/internal/load-llm-config.ts#L25)允许 Gateway 使用自定义 Provider，按应用与别名缓存。[图版 Planner](../../app/ai/lc-lg-runtime/langchain/langchain-planner.ts#L35) 先查 `agent.model ?? config.default`，主动拒绝 `use` 和非 `openai-compatible`。它复用配置检查，实际请求由 `ChatOpenAI` 发出。改 X 的 HTTP Provider 不一定影响默认 Agent。
+**定位题**　接了自定义 `use` 后 Chat 正常，Agent 失败，先看哪？[配置解析](../../app/ai/llm/internal/load-llm-config.ts#L25)允许 Gateway 使用自定义 Provider，按应用与别名缓存。[图版 Planner](../../app/ai/lc-lg-runtime/langchain/langchain-planner.ts#L36) 先查 `agent.model ?? config.default`，主动拒绝 `use` 和非 `openai-compatible`。它复用配置检查，实际请求由 `ChatOpenAI` 发出。改 X 的 HTTP Provider 不一定影响默认 Agent。
 
 <a id="compose"></a>
 
 ## 02　谁决定模型能用什么
 
-把 [createAiRuntime](../../app/ai/index.ts#L32) 当成应用启动时的依赖组装函数。第一次只标三处变量，`skills/tools/agents` 是目录，`deps` 是公共依赖，`orchestrator` 是默认策略。
+把 [createAiRuntime](../../app/ai/index.ts#L34) 当成应用启动时的依赖组装函数。第一次只标三处变量，`skills/tools/agents` 是目录，`deps` 是公共依赖，`orchestrator` 是默认策略。
 
 1. [app/extend/ai.ts](../../app/extend/ai.ts#L4) 挂载运行时。[definitions](../../app/ai/definitions.ts#L10) 基于工作目录发现业务文件。[SkillScanner](../../app/ai/skill/skill.scanner.ts#L5) 和 [AgentScanner](../../app/ai/agent/agent.scanner.ts#L12) 分别收集技能与助手。实验先切到 E 工作目录正是为此。
 2. [ToolRegistry](../../app/ai/tool/tool.registry.ts#L12) 管理可执行工具，避免名称与技能冲突。内置 `service-invoke`，配置 embedding 才注册检索工具。图编排器创建后才能把子助手包装成工具，因为委派内部还会调用它。
@@ -156,11 +156,11 @@ const messages = [
 
 ### 为什么断点里有 null，实际请求里是空字符串
 
-读 [LangChainPlanner.plan](../../app/ai/lc-lg-runtime/langchain/langchain-planner.ts#L35)。`bindTools` 绑定声明，`stream` 获取片段，`response.concat(chunk)` 聚合消息，文本部分立即交给 `onDelta`。末尾统一转换为 [X 的 LlmMessage](../../types/ai.d.ts#L150)。纯调用内部可用 `content: null`，下轮 [asMessage](../../app/ai/lc-lg-runtime/langchain/langchain-planner.ts#L10) 使用 `content ?? ''`，所以发送时看到空串。
+读 [LangChainPlanner.plan](../../app/ai/lc-lg-runtime/langchain/langchain-planner.ts#L36)。`bindTools` 绑定声明，`stream` 获取片段，由[流式收集器](../../app/ai/lc-lg-runtime/langchain/collect-message.ts#L20)直接累加普通字符串，工具分片和结构化块交给 SDK 合并。文本部分即时交给 `onDelta`。末尾统一转换为 [X 的 LlmMessage](../../types/ai.d.ts#L152)。纯调用内部可用 `content: null`，下轮 [asMessage](../../app/ai/lc-lg-runtime/langchain/langchain-planner.ts#L11) 使用 `content ?? ''`，所以发送时看到空串。
 
 注意两个边界。能标识出来但参数无法解析的 `invalid_tool_calls` 仍会被转成调用交给 Executor。缺名字、缺 ID、同一轮重复 ID 会直接失败，因为回执无法可靠关联。这里的 `plan` 表示一次决策开始，步骤中没有模型的私有思考文本。
 
-**动手**　在 [decide](agent-lab.mjs#L58) 里看到的 `last.content` 是整份项目 JSON，`JSON.parse(last.content).menu.length` 为 **4**。想让回答改成「4 个菜单」，只需改变第二轮生成规则。想让模型永远看不到菜单详情，就要改变技能的返回结构。这是两个不同的需求。
+**动手**　在 [decide](agent-lab.mjs#L51) 里看到的 `last.content` 是整份项目 JSON，`JSON.parse(last.content).menu.length` 为 **4**。想让回答改成「4 个菜单」，只需改变第二轮生成规则。想让模型永远看不到菜单详情，就要改变技能的返回结构。这是两个不同的需求。
 
 <a id="graph"></a>
 
@@ -234,7 +234,7 @@ node sdd/one-day/agent-lab.mjs native
 | 执行方式 | `for…of` 依次 await，先收集回执 | `for…of` 依次 await，每次马上追加消息 |
 | 怎么理解模型 | LangChain 绑定工具和合并片段 | [Planner](../../app/ai/runtime/planner.ts#L21) 调 Gateway，[Provider](../../app/ai/llm/providers/openai-compatible.ts#L71) 处理数据帧。无结构化调用时还尝试解析文本 `{action:'tool',name,input}` |
 | 轮次上限 | [配置](../../app/ai/lc-lg-runtime/internal/load-runtime-config.ts#L9) 默认 5 | [常量](../../app/ai/runtime/runtime.types.ts#L4) 固定 5 |
-| 实验观测 | HTTP 流，有 done | [直接调 run](agent-lab.mjs#L133) 记录 hooks，绕过 HTTP |
+| 实验观测 | HTTP 流，有 done | [直接调 run](agent-lab.mjs#L126) 记录 hooks，绕过 HTTP |
 
 两版都只有两次模型请求。一次 plan 可以要求多个工具。把「同轮多个调用」理解成「同时执行」会低估响应时间。图版用单独的 observe 节点把执行与消息格式分开，代价是多维护一份中间状态。
 
@@ -270,7 +270,7 @@ node sdd/one-day/agent-lab.mjs error
 | denied | 模型要求调用未开放的 `example`。记录 `tool/error` 与 `observe/error`，模型随后复述错误 | 2 / 0 | completed |
 | error | 两个调用共用 q1，Planner 无法建立唯一对应关系，第一轮内抛出异常 | 1 / 0 | error |
 
-关键区别是还能不能给出一条**可关联的回执**。`retry` 的纠错写在[模拟决策](agent-lab.mjs#L60)里。Executor 没有自动把数字转字符串或重试同一请求。图版模型客户端还设置了 `maxRetries: 0`。工具失败与整次运行失败需要分层观察。
+关键区别是还能不能给出一条**可关联的回执**。`retry` 的纠错写在[模拟决策](agent-lab.mjs#L53)里。Executor 没有自动把数字转字符串或重试同一请求。图版模型客户端还设置了 `maxRetries: 0`。工具失败与整次运行失败需要分层观察。
 
 <a id="stream"></a>
 
@@ -293,10 +293,10 @@ flowchart TB
   C -.->|AbortSignal| M
 ```
 
-1. [agent-chat.vue](../../../elpis-demo/app/pages/widgets/agent-chat/agent-chat.vue#L101) 新建响应式 turn 与 AbortController，调用 [streamPost](../../../elpis-demo/app/pages/common/ai-stream.js#L52)。这里需要 POST 请求体和自定义头，直接用 fetch 读响应体。
-2. [Controller](../../app/controller/ai.ts#L64) 把 PassThrough 赋给 `ctx.body`，启动 run 后让 Koa 尽快拿到流。若在返回前等整轮结束，实时输出会受阻。[openSse](../../app/ai/http/sse.ts#L15) 按空行分帧，`write` 返回 false 时等 `drain`。`record` 也 await hook，慢客户端能影响上游节奏。
+1. [agent-chat.vue](../../../elpis-demo/app/pages/widgets/agent-chat/agent-chat.vue#L163) 新建响应式 turn 与 AbortController，调用 [streamPost](../../../elpis-demo/app/pages/common/ai-stream.js#L77)。这里需要 POST 请求体和自定义头，直接用 fetch 读响应体。
+2. [Controller](../../app/controller/ai.ts#L65) 把 PassThrough 赋给 `ctx.body`，启动 run 后让 Koa 尽快拿到流。若在返回前等整轮结束，实时输出会受阻。[openSse](../../app/ai/http/sse.ts#L15) 按空行分帧，`write` 返回 false 时等 `drain`。`record` 也 await hook，慢客户端能影响上游节奏。
 3. [readEvents](../../../elpis-demo/app/pages/common/ai-stream.js#L18) 先识别开流前的 JSON 错误，再用 `TextDecoder` 流式解码，缓存半帧，按空行拆分。一个中文字符可能跨网络包，一个网络包也可能装下多个事件。
-4. [onEvent](../../../elpis-demo/app/pages/widgets/agent-chat/agent-chat.vue#L114) 将 step 交给时间线，delta 追加临时文本，done 用 `data.output` 覆盖并补齐步骤、保存 threadId，error 标记失败。重新赋值能避免重复展示，也能消除中间轮的过渡文本。最终 output 会清理敏感模式，当前 `onDelta` 直接转发文本，最后覆盖无法撤回已经发送的片段。
+4. [onEvent](../../../elpis-demo/app/pages/widgets/agent-chat/agent-chat.vue#L182) 将 step 交给时间线，delta 追加临时文本，done 用 `data.output` 覆盖并补齐步骤、保存 threadId，error 标记失败。重新赋值能避免重复展示，也能消除中间轮的过渡文本。最终 output 会清理敏感模式，当前 `onDelta` 直接转发文本，最后覆盖无法撤回已经发送的片段。
 
 ### 终局要看三层
 
@@ -308,9 +308,9 @@ flowchart TB
 | error | plan → error | error | 0 |
 | cancel | 只收到 plan，主动断开 | aborted | 0 |
 
-`done.success` 表示服务端正常交付了一个 RunResult。判断业务是否成功要看 Step 和 output，必要时用 `GET /api/ai/trace/:runId` 查状态。[RunResult](../../types/ai.d.ts#L256) 没有直接暴露 Trace 的 status。比如 `guard` 在 [guardrail](../../app/ai/guardrail/guardrail.ts#L8) 命中输入规则，0 次模型请求也能收到 done。
+`done.success` 表示服务端正常交付了一个 RunResult。判断业务是否成功要看 Step 和 output，必要时用 `GET /api/ai/trace/:runId` 查状态。[RunResult](../../types/ai.d.ts#L260) 没有直接暴露 Trace 的 status。比如 `guard` 在 [guardrail](../../app/ai/guardrail/guardrail.ts#L8) 命中输入规则，0 次模型请求也能收到 done。
 
-**停止为何不能等 done？**　[responseSignal](../../app/ai/http/sse.ts#L6) 监听响应 close 且尚未写完。POST 请求体读完只表示上传完成。断开时页面已经离线，服务端仍要跑 finally。实验 [cancel](agent-lab.mjs#L115) 等模型端收到请求才取消，随后[等 Trace 落盘](agent-lab.mjs#L149)，避免客户端先返回造成误判。普通意外断流又不同，解析器没读到终止帧且没有主动停止时要报告错误。
+**停止为何不能等 done？**　[responseSignal](../../app/ai/http/sse.ts#L6) 监听响应 close 且尚未写完。POST 请求体读完只表示上传完成。断开时页面已经离线，服务端仍要跑 finally。实验 [cancel](agent-lab.mjs#L108) 等模型端收到请求才取消，随后[等 Trace 落盘](agent-lab.mjs#L142)，避免客户端先返回造成误判。普通意外断流又不同，解析器没读到终止帧且没有主动停止时要报告错误。
 
 <a id="stores"></a>
 
@@ -336,19 +336,19 @@ flowchart TB
 | 打开顺序 | 看哪一处 | 得出的结论 |
 | --- | --- | --- |
 | 1 · [load-store-config.ts](../../app/ai/store/internal/load-store-config.ts#L9) | `resolveStore(app, kind, FileStore)` | `use` 优先，加载指定构造器并传整个配置。否则需要 `path`，传绝对目录给文件实现。单改 `driver` 字符串不会切换驱动 |
-| 2 · [files.ts](../../app/ai/store/internal/files.ts#L10) | `partition / readJson / replaceJson` | 分区名来自对键数组的 JSON 做摘要。ID 只允许 1–64 位字母数字、下划线和短横。缺文件返回 undefined，写入同目录临时文件再 rename |
+| 2 · [files.ts](../../app/ai/store/internal/files.ts#L14) | `partition / readJson / replaceJson` | 分区名来自对键数组的 JSON 做摘要。ID 只允许 1–64 位字母数字、下划线和短横。缺文件返回 undefined，写入同目录临时文件再 rename |
 | 3 · [file-trace.store.ts](../../app/ai/store/file-trace.store.ts#L10) | `traceRoot / partition(userId) / runId.json` | 同一用户可按 runId 看不同助手的运行。接口取登录用户，知道别人的 runId 仍定位不到对方文件 |
-| 4 · [file-memory.store.ts](../../app/ai/store/file-memory.store.ts#L9) | `memoryRoot / partition(userId, agent) / threadId.json` | 同一个 threadId 换用户、换助手都会隔离。相同用户和助手换线程也会打开另一份文件 |
+| 4 · [file-memory.store.ts](../../app/ai/store/file-memory.store.ts#L24) | `memoryRoot / partition(userId, agent) / threadId.json` | 同一个 threadId 换用户、换助手都会隔离。相同用户和助手换线程也会打开另一份文件 |
 
 ### 同一份「京东」，三处数据形状
 
 - **本轮上下文**　`observe` 给模型的是完整的已清理结果 JSON。`summary` 约 2 KiB 的截取用于步骤里的输入和输出，不能据此推断模型上下文大小。长工具结果仍会增加后续每次请求的体积。
 - **Trace**　[TraceService](../../app/ai/trace/trace.service.ts#L25) 在 active Map 累积步骤，WeakMap 关联 Step 对象与 runId，`finish` 才保存完整记录。里面有输入、输出、状态、步骤和时间，没有每轮完整模型消息。排查「到底发给了模型什么」要观察 Planner 的输入。
-- **Memory**　[Checkpoint](../../app/ai/memory/checkpoint.ts#L13) 读取时若不存在会构造空快照。成功或达到上限后，[appendTurn](../../app/ai/memory/thread.ts#L21) 只追加 user 和最终 assistant。[truncate](../../app/ai/memory/thread.ts#L12) 用 `slice(-limit)`，配置名虽为 `maxTurns`，默认 20 实际按**消息条数**截取，成对时约 10 组问答。
+- **Memory**　[Checkpoint](../../app/ai/memory/checkpoint.ts#L64) 读取时若不存在会构造空快照。成功或达到上限后，[appendTurn](../../app/ai/memory/thread.ts#L21) 只追加 user 和最终 assistant。[truncate](../../app/ai/memory/thread.ts#L12) 用 `slice(-limit)`，配置名虽为 `maxTurns`，默认 20 实际按**消息条数**截取，成对时约 10 组问答。
 
 跑 `memory`。实验先在同一线程查询一次，再只展示追问「刚才查到的是哪个项目？」。模型此时收到 `system → user(查询 jd) → assistant(京东) → user(追问)`，没有上次的 q1 和菜单。能答「京东」不代表还能答「第四个菜单的 key」。换句话问自己，若要拿准确的最新菜单，是否应该重新调用技能？
 
-**架构取舍**　页面的 sessionStorage 按助手保存线程标识，消息正文由服务端存储。换线程不会删除旧文件。临时文件替换能避免读到写到一半的 JSON，但不能锁住整段读取、追加、保存。两个请求同时读到旧历史，各自保存时可能后写覆盖先写。若要支持多端并发，可在会话范围做串行化或带版本的条件更新，当前实现没有这项保证。
+**架构取舍**　页面的 sessionStorage 按助手保存线程标识，消息正文由服务端存储。换线程不会删除旧文件。原子替换只保证单个文件的完整性。Part4 的[会话队列](../../app/ai/memory/thread-queue.ts)让同一实例中共享用户、助手和线程的根运行按顺序读取、追加、保存。明确续问复用一次预检窗口，删除还要核对版本。多个进程写同一目录仍需协调。
 
 <a id="tools"></a>
 
@@ -435,7 +435,7 @@ sequenceDiagram
 | 先停在 | 观察表达式 | 应看到 |
 | --- | --- | --- |
 | [run-session](../../app/ai/runtime/run-session.ts#L100) | `[...allowed]`、`messages.map(m => m.role)` | 三个名称、两条消息 |
-| [Planner](../../app/ai/lc-lg-runtime/langchain/langchain-planner.ts#L57) | `response.tool_calls` | q1，已拼好参数 |
+| [收集器](../../app/ai/lc-lg-runtime/langchain/collect-message.ts#L7) | `response.tool_calls` | q1，已拼好参数 |
 | [Executor](../../app/ai/runtime/executor.ts#L48) | `name`、`input`、`context.userId` | project-query、jd、reader |
 | [observe](../../app/ai/lc-lg-runtime/langgraph/agent.graph.ts#L59) | `call.id`、`payload.name` | q1、京东 |
 | [生命周期返回前](../../app/ai/runtime/run-session.ts#L109) | `output`、`steps.map(s => s.type)` | 京东、五步 |

@@ -4,7 +4,7 @@
 
 **从商品页到 Agent，用同一个项目查两次「京东」。** 你熟悉 Vue、路由、状态管理和浏览器调试。今天把时间花在它们和服务端交接的地方。第一遍按时间读，第二遍遇到问题直接查[定位表](#lookup)。
 
-源码基线为 `xeno@6116fe2`（`part3-agent`）与同级 `elpis-demo@06f23bf`。下文用 **X** 指框架，用 **E** 指业务。文件名链接能回到源码，行号对应上述版本。`agent-demo` 是[独立练习场](../../../agent-demo/README.md)，不在本次请求链上。
+源码基线为 `xeno@6116fe2`（`part3-agent`）与同级 `elpis-demo@06f23bf`。下文用 **X** 指框架，用 **E** 指业务。文件名链接能回到源码，原示例保留上述基线，相关跳转已按 [Part4 会话](../part4-threads/walkthrough.md) 和 [Part5 性能](../part5-performance/walkthrough.md) 更新。源码练习与安装包模式的入口检查见[实验运行环境](lab-runtime.mjs)。`agent-demo` 是[独立练习场](../../../agent-demo/README.md)，不在本次请求链上。
 
 <a id="start"></a>
 
@@ -35,7 +35,7 @@ node sdd/one-day/lab.mjs --ui
 
 用单独的隐私窗口打开终端打印的本机登录页，填测试名 `reader` 和密码 `fixture`。夹具接受测试身份，请勿输入真实凭据。进入「京东」看商品表，再从项目列表进入「Agent 实验室」。试发 `查询 jd 项目`、`追问`、`错参`、`XC-2048`、`慢一点`（点停止）。切到「实验室总管」发送任意问题，点子任务的回放。按 Ctrl+C 结束 B 并清理临时记录。
 
-这里的[模型剧本](lab.mjs#L27)决定工具选择，默认查询固定为 jd，特殊词按上面的文字输入。它让你能稳定停在同一个断点。普通对话、真实账号、用户管理和外部模型效果另行验证。真实联调使用 E 的 `npm run dev`，默认 8090，另需数据库、账号和相应模型配置，见[原联调说明](../part3-agent/walkthrough.md#L41)。
+这里的[模型剧本](lab.mjs#L20)决定工具选择，默认查询固定为 jd，特殊词按上面的文字输入。它让你能稳定停在同一个断点。普通对话、真实账号、用户管理和外部模型效果另行验证。真实联调使用 E 的 `npm run dev`，默认 8090，另需数据库、账号和相应模型配置，见[原联调说明](../part3-agent/walkthrough.md#L41)。
 
 ### 八小时路线
 
@@ -133,7 +133,7 @@ flowchart TD
 | [controller.ts](../../xeno-core/loader/controller.ts#L24)、[service.ts](../../xeno-core/loader/service.ts#L24) | 框架先、业务后。`factory(app)` 返回类，loader 实例化后挂到对象树 | 同一路径赋值以后者为准。请求级数据放函数局部变量或 `ctx.state` |
 | [config.ts](../../xeno-core/loader/config.ts#L32)、[deep-merge.ts](../../xeno-core/utils/deep-merge.ts#L8) | 框架默认 → 业务默认 → `_ENV` 选出的 local/beta/prod。通常顶层覆盖，仅 `ai` 递归合并普通对象 | 本地只覆盖某模型的 apiKey，保留 baseURL。数组、正则、null 整体替换 |
 | [extend.ts](../../xeno-core/loader/extend.ts#L20)、[ai.ts](../../app/extend/ai.ts#L4) | 把工厂的返回值直接挂到 `app`，已存在的可枚举同名键会跳过 | `app.ai`、`app.logger`、`app.database` 来自这里。数据库在缺少 db 配置时为 undefined |
-| [router-schema.ts](../../xeno-core/loader/router-schema.ts#L21)、[router.ts](../../xeno-core/loader/router.ts#L15) | Schema 按路径展开合并，路由逐个向同一个 Router 注册，最后补 GET 重定向兜底 | 不要把同名 service 的覆盖规则套给 router |
+| [router-schema.ts](../../xeno-core/loader/router-schema.ts#L22)、[router.ts](../../xeno-core/loader/router.ts#L15) | Schema 按路径展开合并，路由逐个向同一个 Router 注册，最后补 GET 重定向兜底 | 不要把同名 service 的覆盖规则套给 router |
 
 **断点实验**　在 [BaseController 构造器](../../app/controller/base.ts#L12) 看 `app.config`，再到 [ProjectController.get](../../app/controller/project.ts#L16) 比较 `this.config` 和 `this.app.config`。此版本先实例化再组装配置，构造时复制的值可为 `undefined`。闭包里保存 `app`，请求时再读属性，就能看到后来装上的配置或服务。`getProjectService()` 用的正是这个时机。[BaseService](../../app/service/base.ts#L13) 也值得同样检查。
 
@@ -267,8 +267,8 @@ searchSchema.properties.product_name // { label: '商品名称', option: { comTy
 ```
 
 1. 页面先经 [E · 登录组件](../../../elpis-demo/app/pages/auth/complex-view/login/login.vue#L37) 发登录请求。[AuthController](../../../elpis-demo/app/controller/auth.js#L5) 查用户，用 user_id 签发 token 并写 HttpOnly Cookie。浏览器保存的 nickname 仅用于显示。
-2. [X · curl.js](../../app/pages/common/curl.js#L19) 和 [E · streamPost](../../../elpis-demo/app/pages/common/ai-stream.js#L52) 都带 `s_t`、`s_sign`。服务端 [apiSignVerify](../../app/middleware/api-sign-verify.ts#L12) 检查签名和时间。用户身份来自后续登录校验，这两个头本身没有给出用户。
-3. [apiParamsVerify](../../app/middleware/api-params-verify.ts#L26) 以实际 `path + method` 查表，缺项时放行。[Agent 的 HTTP Schema](../../app/router-schema/ai.ts#L9) 禁止额外字段。`{agent,input,userId}` 会被拒绝。动态 `:name` 的技能参数另由控制器取定义校验。
+2. [X · curl.js](../../app/pages/common/curl.js#L19) 和 [E · streamPost](../../../elpis-demo/app/pages/common/ai-stream.js#L77) 都带 `s_t`、`s_sign`。服务端 [apiSignVerify](../../app/middleware/api-sign-verify.ts#L12) 检查签名和时间。用户身份来自后续登录校验，这两个头本身没有给出用户。
+3. [apiParamsVerify](../../app/middleware/api-params-verify.ts#L27) 以实际 `path + method` 查表，缺项时放行。[Agent 的 HTTP Schema](../../app/router-schema/ai.ts#L9) 禁止额外字段。`{agent,input,userId}` 会被拒绝。动态 `:name` 的技能参数另由控制器取定义校验。
 4. [projectHandler](../../app/middleware/project-handler.ts#L8) 仅对 `/api/proj/` 读 `proj_key` 请求头赋给 `ctx.projKey`。`/api/project` 用 query，`/api/ai` 没有这个项目头要求。Skill 的 `projKey` 是业务参数。
 5. [E · auth-token-verify.js](../../../elpis-demo/app/middleware/auth-token-verify.js#L17) 读 Cookie，校验 JWT，写 `ctx.state.aiUserId`，用 `ai.access.operators` 确定 `aiCanManage`。[AiController.authorized](../../app/controller/ai.ts#L38) 再检查身份、必要时检查管理权限、等待 `app.ai.ready`。
 
@@ -276,7 +276,7 @@ searchSchema.properties.product_name // { label: '商品名称', option: { comTy
 
 | 业务码 | 首先排查 | 复现实验 |
 |---|---|---|
-| 445 / 442 | 签名时间 / 参数结构 | [X · HTTP 测试](../../test/ai/http.test.js#L50)，或观察学习脚本的 `bad.id` |
+| 445 / 442 | 签名时间 / 参数结构 | [X · HTTP 测试](../../test/ai/http.test.js#L125)，或观察学习脚本的 `bad.id` |
 | 446 | `/api/proj/` 缺少项目头 | 对比 [curl.js](../../app/pages/common/curl.js#L28) 和 [product/list 参数](../../../elpis-demo/app/router-schema/business.js#L1)。必填 query 先过，才走项目头检查 |
 | 40301 / 40401 | 管理操作权限 / 技能不存在 | [E · skill.test.mjs](../../../elpis-demo/test/skill.test.mjs#L11) 里普通用户查不存在的技能仍先收到 40301 |
 | 40402 / 40403 | 找不到 Agent / 读不到这条 Trace | [E · agent.test.mjs](../../../elpis-demo/test/agent.test.mjs#L17) 里另一个用户读取同一 runId 得 40403 |
@@ -286,8 +286,8 @@ searchSchema.properties.product_name // { label: '商品名称', option: { comTy
 
 | 调用 | 请求与职责 | 适合验证什么 |
 |---|---|---|
-| [chat 和 chat/stream](../../app/controller/ai.ts#L127) | `{message}` → `app.ai.llm` → provider | 上游连通性、增量文本，不经过 Agent 的循环、会话和 Trace |
-| [skill/:name/invoke](../../app/controller/ai.ts#L110) | 管理员直接传技能参数 → 校验 → `skill.execute` → 清洗 | 单独验证业务函数，绕过 Planner 和统一 Executor |
+| [chat 和 chat/stream](../../app/controller/ai.ts#L147) | `{message}` → `app.ai.llm` → provider | 上游连通性、增量文本，不经过 Agent 的循环、会话和 Trace |
+| [skill/:name/invoke](../../app/controller/ai.ts#L130) | 管理员直接传技能参数 → 校验 → `skill.execute` → 清洗 | 单独验证业务函数，绕过 Planner 和统一 Executor |
 | [agent/run 和 run/stream](../../app/controller/ai.ts#L50) | `{agent,input,threadId?}` → `app.ai.orchestrator.run`，前者等 JSON，后者用 hooks 发事件 | 整条链，实验室页面走后者 |
 
 普通 chat 通过 [LlmGateway](../../app/ai/llm/llm.gateway.ts#L12) 调 [resolveLlmProvider](../../app/ai/llm/internal/load-llm-config.ts#L25)，按 app 与 alias 缓存，支持业务 `use`。内置 [兼容 Provider](../../app/ai/llm/providers/openai-compatible.ts#L71) 在上游读 `data:`，按 index 拼接参数片段，以 `[DONE]` 结束。Agent 的 HTTP 主路另用 LangChain。**chat 的 mock 成功，无法推出图版也支持同一个 use。**
@@ -304,16 +304,16 @@ searchSchema.properties.product_name // { label: '商品名称', option: { comTy
 
 ### 装配时与运行时
 
-[createAiRuntime](../../app/ai/index.ts#L32) 在一处把依赖组好。启动时扫描 [E · project-assistant.agent.ts](../../../elpis-demo/app/agents/project-assistant.agent.ts#L4) 和 [project-query.skill.ts](../../../elpis-demo/app/skills/project-query.skill.ts#L16)，两者都用 [scanDefinitions](../../app/ai/definitions.ts#L10)，文件后缀决定发现范围，导出对象的 name 决定查找键。
+[createAiRuntime](../../app/ai/index.ts#L34) 在一处把依赖组好。启动时扫描 [E · project-assistant.agent.ts](../../../elpis-demo/app/agents/project-assistant.agent.ts#L4) 和 [project-query.skill.ts](../../../elpis-demo/app/skills/project-query.skill.ts#L16)，两者都用 [scanDefinitions](../../app/ai/definitions.ts#L10)，文件后缀决定发现范围，导出对象的 name 决定查找键。
 
 - **Agent** 提供 [prompt](../../../elpis-demo/app/prompts/project-assistant.prompt.ts)、`skills`、`tools` 和可选的 `agents`，没有 execute。
 - **Skill** 是带 `inputSchema` 和 `execute` 的业务模块。[toToolSpec](../../app/ai/skill/skill.scanner.ts#L5) 只给模型名称、描述和参数结构。`project-query` 在 SkillScanner 内，`GET /api/ai/tool/list` 列的是 ToolRegistry，两份名单不同。
 - **Tool** 有 builtin、mcp、agent 等来源。[ToolRegistry](../../app/ai/tool/tool.registry.ts#L12) 禁止与已有工具或技能重名。[service-invoke](../../app/ai/tool/builtin/service-invoke.tool.ts#L16) 还检查服务方法白名单。当前 E 默认只允许 `project.getList`。`project-query` 自己直接调用 `project.get`，两条调用路径各有边界。
-- [ready](../../app/ai/index.ts#L56) 放在微任务里，在同步扩展都挂好后再读 logger、发现 MCP、检查声明。缺失普通技能或工具引用发警告。重复定义、委派环等会导致初始化失败。收到请求才真正解析存储和模型。`close()` 释放 MCP。
+- [ready](../../app/ai/index.ts#L60) 放在微任务里，在同步扩展都挂好后再读 logger、发现 MCP、检查声明。缺失普通技能或工具引用发警告。重复定义、委派环等会导致初始化失败。收到请求才真正解析存储和模型。`close()` 释放 MCP。
 
 ### 先看短循环，再对照实际执行的图
 
-先花三分钟看 [native · orchestrator.ts](../../app/ai/runtime/orchestrator.ts#L13)，它用 for 循环表达「问模型 → 执行 → 加回执 → 再问」。再回 [index.ts:52–55](../../app/ai/index.ts#L52)，HTTP 使用 `orchestrator` 即 `LangGraphOrchestrator`，`nativeOrchestrator` 留作对照。两者继承同一个 [AgentLifecycle](../../app/ai/runtime/run-session.ts#L43)，公共部分集中在 `run`，循环差异放到 `iterate`。
+先花三分钟看 [native · orchestrator.ts](../../app/ai/runtime/orchestrator.ts#L13)，它用 for 循环表达「问模型 → 执行 → 加回执 → 再问」。再回 [index.ts:54–59](../../app/ai/index.ts#L54)，HTTP 使用 `orchestrator` 即 `LangGraphOrchestrator`，`nativeOrchestrator` 留作对照。两者继承同一个 [AgentLifecycle](../../app/ai/runtime/run-session.ts#L43)，公共部分集中在 `run`，循环差异放到 `iterate`。
 
 ```mermaid
 flowchart TD
@@ -337,14 +337,14 @@ flowchart TD
 
 | 次序 | 代码位置 | 停下时看什么 |
 |---|---|---|
-| 1 | [E · AgentChat.send](../../../elpis-demo/app/pages/widgets/agent-chat/agent-chat.vue#L101) → [X · controller.run](../../app/controller/ai.ts#L50) | 输入来自 draft，agent 来自菜单，首次 threadId 可省略，用户来自 ctx.state |
+| 1 | [E · AgentChat.send](../../../elpis-demo/app/pages/widgets/agent-chat/agent-chat.vue#L163) → [X · controller.run](../../app/controller/ai.ts#L50) | 输入来自 draft，agent 来自菜单，首次 threadId 可省略，用户来自 ctx.state |
 | 2 | [run-session.ts:62–100](../../app/ai/runtime/run-session.ts#L62) | `scope={userId,agent}`，`trace.start` 在 guard 前。`messages` 依次放 system、历史、user，`allowed` 是该助手声明且可解析的名称集合 |
 | 3 | [LangGraphOrchestrator.iterate](../../app/ai/lc-lg-runtime/langgraph/langgraph-orchestrator.ts#L29) → [plan](../../app/ai/lc-lg-runtime/langgraph/agent.graph.ts#L19) | 图实例复用，`configurable.deps` 随本次 invoke 注入，`iteration` 从 0 开始。先写 plan 步骤，再请求模型 |
-| 4 | [LangChainPlanner.plan](../../app/ai/lc-lg-runtime/langchain/langchain-planner.ts#L35) | `agent.model ?? config.default`，只收 openai-compatible。`bindTools` 带声明，`stream` 合并 chunk、转发文本、整理 tool_calls，校验 id 和名称 |
+| 4 | [LangChainPlanner.plan](../../app/ai/lc-lg-runtime/langchain/langchain-planner.ts#L36) | `agent.model ?? config.default`，只收 openai-compatible。`bindTools` 带声明，`stream` 打开流，[收集器](../../app/ai/lc-lg-runtime/langchain/collect-message.ts#L20)转发文本、整理 tool_calls，校验 id 和名称 |
 | 5 | [execute](../../app/ai/lc-lg-runtime/langgraph/agent.graph.ts#L33) → [Executor.execute](../../app/ai/runtime/executor.ts#L26) | `call.function.arguments` 仍是 JSON 字符串。先查 allowed、找定义，再解析、校验、执行。`project-query` 对应 kind=skill |
 | 6 | [E · project-query.execute](../../../elpis-demo/app/skills/project-query.skill.ts#L25) → [X · ProjectService.get](../../app/service/project.ts#L13) | `ctx.app.service.project.get('jd')` 命中早晨读过的合并结果。只返回项目摘要和菜单 key/name |
 | 7 | [observe](../../app/ai/lc-lg-runtime/langgraph/agent.graph.ts#L54) → 回到 plan | `tool_call_id` 必须与 assistant 提出的 id 一致。下一轮看到真实结果，才能回答「京东」 |
-| 8 | [run-session.ts:107–117](../../app/ai/runtime/run-session.ts#L107) → [控制器](../../app/controller/ai.ts#L64) | 保存会话，等待 Trace 收尾，再发 done。页面修正最终正文、保存会话 ID、允许回放 |
+| 8 | [run-session.ts:107–117](../../app/ai/runtime/run-session.ts#L107) → [控制器](../../app/controller/ai.ts#L65) | 保存会话，等待 Trace 收尾，再发 done。页面修正最终正文、保存会话 ID、允许回放 |
 
 第二次进 plan 时展开 `state.messages`。下方摘取学习脚本中的关键字段，参数在传输中是字符串。
 
@@ -404,9 +404,9 @@ sequenceDiagram
 
 图中合并画出的 step 都是单独写出的帧。首次查询的学习样例为 **2 次 plan 调模型、1 次业务查询、5 个 step、1 个 delta、1 个 done**。真实模型可能直接回答，也可能在工具前先吐文字，delta 数目不固定。
 
-- **服务端**　[openSse](../../app/ai/http/sse.ts#L15) 把 PassThrough 交给 `ctx.body`。[控制器](../../app/controller/ai.ts#L64) 用 `void ...then().catch().finally()` 启动任务并尽早归还 Koa 控制权。`send` 写 `event: ...`、`data: ...` 和空行，写缓冲区满时等待 drain。terminal 阻止重复终止事件。
+- **服务端**　[openSse](../../app/ai/http/sse.ts#L15) 把 PassThrough 交给 `ctx.body`。[控制器](../../app/controller/ai.ts#L65) 用 `void ...then().catch().finally()` 启动任务并尽早归还 Koa 控制权。`send` 写 `event: ...`、`data: ...` 和空行，写缓冲区满时等待 drain。terminal 阻止重复终止事件。
 - **客户端**　[readEvents](../../../elpis-demo/app/pages/common/ai-stream.js#L18) 先按 Content-Type 区分 JSON 与 SSE，用 TextDecoder 实例的 `decode(value, { stream: true })` 增量解码，防止汉字被拆坏。pending 保留跨 chunk 的半帧，空行分帧，多行 data 合并。缺少终止帧就断开会抛错。
-- **渲染**　[AgentChat](../../../elpis-demo/app/pages/widgets/agent-chat/agent-chat.vue#L107) 每次发送创建 reactive turn，step 进时间线，delta 追加文本，done 用完整 output 覆盖并补齐根步骤。若把 done 再追加，正文会重复。`error` 置 failed。`final` 只代表某次决策结束，此后写文件仍可能失败。
+- **渲染**　[AgentChat](../../../elpis-demo/app/pages/widgets/agent-chat/agent-chat.vue#L169) 每次发送创建 reactive turn，step 进时间线，delta 追加文本，done 用完整 output 覆盖并补齐根步骤。若把 done 再追加，正文会重复。`error` 置 failed。`final` 只代表某次决策结束，此后写文件仍可能失败。
 - **停止**　按钮或组件卸载调用 `AbortController.abort()`。[responseSignal](../../app/ai/http/sse.ts#L6) 看响应 close 且未 writableFinished 才取消。信号沿 graph、planner、executor 传递。断开的客户端通常收不到终止帧，前端本地置 stopped。用 [E · agent.test.mjs](../../../elpis-demo/test/agent.test.mjs#L56) 看客户端断开与服务端写完 aborted 之间的时间差。
 
 **预测**　同样点发送，未知 Agent 在开流前返回 JSON。已存在的 Agent 在 plan 时遇到模型错误，则可能先看到 step、再收到 SSE error。输入命中业务拦截时正常收到 guardrail 和 done。三条路径不能用同一个 `response.ok` 处理。逐字节、CRLF 和提前断开见 [stream.test.mjs](../../../elpis-demo/test/stream.test.mjs#L15)。
@@ -415,7 +415,7 @@ sequenceDiagram
 
 ## 08　五个文件讲清校验和存储
 
-读存储先问「下一次谁会读它」。图中的文件路径以 E 默认配置为例，学习脚本把根目录改到临时目录。`H` 表示 [partition](../../app/ai/store/internal/files.ts#L10) 对键数组序列化后生成的目录名。
+读存储先问「下一次谁会读它」。图中的文件路径以 E 默认配置为例，学习脚本把根目录改到临时目录。`H` 表示 [partition](../../app/ai/store/internal/files.ts#L14) 对键数组序列化后生成的目录名。
 
 ```mermaid
 flowchart TD
@@ -440,10 +440,10 @@ flowchart TD
 ### 五个断点，各自回答一个问题
 
 1. [load-store-config.ts:9–22](../../app/ai/store/internal/load-store-config.ts#L9)　**换存储要改图吗？** `resolveStore<T>` 接收默认构造器。先看 `ai.store[kind].use`，有就相对 cwd 加载自定义类并传整份配置。否则必须有 `path`，传绝对路径给文件类。`driver` 在这里没有参加选择。工厂由 TraceService、Checkpoint、Retriever 各自惰性调用并缓存。
-2. [files.ts:6–34](../../app/ai/store/internal/files.ts#L6)　**为什么要临时文件？** id 仅允许 1–64 位英数字、下划线、短横线。`readJson` 仅把 ENOENT 当缺失。`replaceJson` 建目录、独占创建随机临时文件、写完 rename 替换，失败清理。读者不易碰到半写 JSON。同线程并发的读改写仍可能互相覆盖。分区名的哈希不会加密文件内容。
+2. [files.ts:6–38](../../app/ai/store/internal/files.ts#L6)　**为什么要临时文件？** id 仅允许 1–64 位英数字、下划线、短横线。`readJson` 仅把 ENOENT 当缺失。`replaceJson` 建目录、独占创建随机临时文件、写完 rename 替换，失败清理。读者不易碰到半写 JSON。单实例的两个公开 runner 现在用会话队列串起整轮读写。跨进程仍需存储协调。分区名的哈希不会加密文件内容。
 3. [file-trace.store.ts:10–19](../../app/ai/store/file-trace.store.ts#L10)　**为什么刚看到 step 时未必查得到回放？** [trace.service.ts](../../app/ai/trace/trace.service.ts#L25) 开始时用 Map 维护 active，步骤先在内存积累，finish 才调用 save。`load` 只查存储。跨用户和不存在统一返回 40403。控制器的 `done` 要等 finally 完成。
-4. [file-memory.store.ts:9–18](../../app/ai/store/file-memory.store.ts#L9)　**为什么记忆没有工具参数？** [thread.ts](../../app/ai/memory/thread.ts#L12) 的 appendTurn 只添加本轮用户文本、最终回答。[Checkpoint](../../app/ai/memory/checkpoint.ts#L13) 在加载和保存时截断。`maxTurns=20` 实际是 20 条消息，通常约十问十答。奇数截断甚至可能从 assistant 开始。
-5. [validate-input.ts:8–29](../../app/ai/skill/validate-input.ts#L8)　**HTTP 已验过，为何再验？** HTTP 只看 `{agent,input}`。模型生成的 `{projKey}` 是另一个输入边界。`validSchema` 注册时检查定义可否同步编译，`validateInput` 运行时验证实例。标记 2020-12 的 MCP 声明会复制、去掉版本标记并按当前 Ajv 支持的关键字严格编译，不能据此推断完整支持该版本。
+4. [file-memory.store.ts:24–57](../../app/ai/store/file-memory.store.ts#L24)　**为什么记忆没有工具参数？** [thread.ts](../../app/ai/memory/thread.ts#L12) 的 appendTurn 只添加本轮用户文本、最终回答。[Checkpoint](../../app/ai/memory/checkpoint.ts#L64) 在加载和保存时截断。`maxTurns=20` 实际是 20 条消息，通常约十问十答。奇数截断甚至可能从 assistant 开始。
+5. [validate-input.ts:9–31](../../app/ai/skill/validate-input.ts#L9)　**HTTP 已验过，为何再验？** HTTP 只看 `{agent,input}`。模型生成的 `{projKey}` 是另一个输入边界。`validSchema` 注册时检查定义可否同步编译，`validateInput` 运行时验证实例。标记 2020-12 的 MCP 声明会复制、去掉版本标记并按当前 Ajv 支持的关键字严格编译，不能据此推断完整支持该版本。
 
 ### 三种 ID 和五种运行结果
 
@@ -459,7 +459,7 @@ flowchart TD
 
 上表假设成功启动 Trace 且文件系统正常。若尚未启动 run 就被 HTTP 校验拦下，没有该次 Trace。若 Memory 已保存而 trace.finish 写入失败，客户端仍可能收到 error。两份文件之间没有事务。
 
-**动手验证**　在 [lab.mjs](lab.mjs#L116) 第一条查询后设断点。比较第一次和追问的 runId、threadId。运行到 `saved.messages` 看四条消息，再看 `/api/ai/trace/:runId` 的返回。浏览器 [trace.vue](../../../elpis-demo/app/pages/dashboard/trace/trace.vue#L66) 用递增 version 避免慢请求覆盖新查询，这个模式也适用于普通搜索页。
+**动手验证**　在 [lab.mjs](lab.mjs#L108) 第一条查询后设断点。比较第一次和追问的 runId、threadId。运行到 `saved.messages` 看四条消息，再看 `/api/ai/trace/:runId` 的返回。浏览器 [trace.vue](../../../elpis-demo/app/pages/dashboard/trace/trace.vue#L66) 用递增 version 避免慢请求覆盖新查询，这个模式也适用于普通搜索页。
 
 <a id="advanced"></a>
 
@@ -629,11 +629,11 @@ _ENV=local node --test test/menu-count.test.mjs
 | 加已有 dashboard 的业务页 | [E · router.js](../../../elpis-demo/app/pages/dashboard/router.js)、[lab 菜单](../../../elpis-demo/model/agent/project/lab.js) | `customConfig.path` 与 route 是否匹配，`key` 是否唯一 |
 | 搜索字段、动态表单 | [useSchema](../../app/pages/dashboard/complex-view/schema-view/hook/schema.js#L69)、[搜索控件表](../../app/pages/widgets/schema-search-bar/search-item-config.js) | 对照字段 Option、控件 comType 与请求 query |
 | 加 API | [E · router](../../../elpis-demo/app/router/business.js)、[router-schema](../../../elpis-demo/app/router-schema/business.js)、[controller](../../../elpis-demo/app/controller/business.js)、[service](../../../elpis-demo/app/service/user.js) | 确认签名、登录、项目头、GET query 与 POST body |
-| 工具没有出现 | [定义扫描](../../app/ai/definitions.ts#L10)、[引用检查](../../app/ai/agent/agent.scanner.ts#L22)、[声明](../../app/ai/runtime/run-session.ts#L52) | 对比 agent/list、tool/list、Planner 的 tools 和实际 step |
-| 聊天可以，Agent 失败 | [模型解析](../../app/ai/llm/internal/load-llm-config.ts#L25)、[LangChainPlanner](../../app/ai/lc-lg-runtime/langchain/langchain-planner.ts#L35) | 查 alias、use、兼容协议、trace/memory 路径 |
-| 回答重复或流中断 | [SSE 写入](../../app/ai/http/sse.ts#L24)、[解析](../../../elpis-demo/app/pages/common/ai-stream.js#L18)、[渲染](../../../elpis-demo/app/pages/widgets/agent-chat/agent-chat.vue#L114) | 将 SSE 的 delta 和 done 与 turn.text 逐项比较 |
-| 续问失忆、回放丢失 | [前端会话键](../../../elpis-demo/app/pages/widgets/agent-chat/agent-chat.vue#L66)、[Checkpoint](../../app/ai/memory/checkpoint.ts#L13)、[TraceService](../../app/ai/trace/trace.service.ts#L37) | 分别核对 userId、agent、threadId 与 runId |
-| 自定义存储 | [存储接口](../../types/ai.d.ts#L275)、[resolveStore](../../app/ai/store/internal/load-store-config.ts#L9) | 指定业务相对路径 use，确保自定义类也落实分区和并发语义 |
+| 工具没有出现 | [定义扫描](../../app/ai/definitions.ts#L10)、[引用检查](../../app/ai/agent/agent.scanner.ts#L23)、[声明](../../app/ai/runtime/run-session.ts#L52) | 对比 agent/list、tool/list、Planner 的 tools 和实际 step |
+| 聊天可以，Agent 失败 | [模型解析](../../app/ai/llm/internal/load-llm-config.ts#L25)、[LangChainPlanner](../../app/ai/lc-lg-runtime/langchain/langchain-planner.ts#L36) | 查 alias、use、兼容协议、trace/memory 路径 |
+| 回答重复或流中断 | [SSE 写入](../../app/ai/http/sse.ts#L24)、[解析](../../../elpis-demo/app/pages/common/ai-stream.js#L18)、[渲染](../../../elpis-demo/app/pages/widgets/agent-chat/agent-chat.vue#L182) | 将 SSE 的 delta 和 done 与 turn.text 逐项比较 |
+| 续问失忆、回放丢失 | [前端会话键](../../../elpis-demo/app/pages/widgets/agent-chat/agent-chat.vue#L82)、[Checkpoint](../../app/ai/memory/checkpoint.ts#L64)、[TraceService](../../app/ai/trace/trace.service.ts#L37) | 分别核对 userId、agent、threadId 与 runId |
+| 自定义存储 | [存储接口](../../types/ai.d.ts#L279)、[resolveStore](../../app/ai/store/internal/load-store-config.ts#L9) | 指定业务相对路径 use，确保自定义类也落实分区和并发语义 |
 
 ### 测试按问题选
 

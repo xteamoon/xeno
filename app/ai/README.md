@@ -89,7 +89,7 @@ sequenceDiagram
 | 文件 | 负责什么 | 跟踪时看什么 |
 | --- | --- | --- |
 | [skill/skill.scanner.ts](skill/skill.scanner.ts) | 建立技能表并导出函数声明 | 哪些属性能发给模型 |
-| [skill/validate-input.ts](skill/validate-input.ts) | 启动时试编译 Schema，调用前校验输入 | 错误输入何时成为 442，何时成为 observation |
+| [skill/validate-input.ts](skill/validate-input.ts) | 注册时复制声明、编译并复用校验器，调用前校验输入 | 错误输入何时成为 442，何时成为 observation |
 | [agent/agent.scanner.ts](agent/agent.scanner.ts) | 校验纯声明并在 MCP 就绪后检查引用 | 缺可选工具与重复定义的处理有何差别 |
 | [tool/tool.registry.ts](tool/tool.registry.ts) | 维护所有来源的工具，防止名称覆盖 | 注册和授权分别在哪里 |
 | [tool/builtin/index.ts](tool/builtin/index.ts) | 枚举始终装配的内置工具工厂 | retrieve 为什么要单独按配置装配 |
@@ -114,7 +114,8 @@ sequenceDiagram
 | --- | --- | --- |
 | [lc-lg-runtime/internal/load-runtime-config.ts](lc-lg-runtime/internal/load-runtime-config.ts) | 解析模型轮次及委派深度上限 | 两种上限各自在哪生效 |
 | [langchain/skill-tool.adapter.ts](lc-lg-runtime/langchain/skill-tool.adapter.ts) | 将授权声明转换为 SDK 可绑定的工具 | 为什么不会在这里运行 execute |
-| [langchain/langchain-planner.ts](lc-lg-runtime/langchain/langchain-planner.ts) | 转换消息、绑定工具、合并模型流，返回 assistant | delta 从哪里发往页面 |
+| [langchain/langchain-planner.ts](lc-lg-runtime/langchain/langchain-planner.ts) | 转换消息、绑定工具、打开模型流 | 如何选择模型和传入 signal |
+| [langchain/collect-message.ts](lc-lg-runtime/langchain/collect-message.ts) | 转发文本、合并工具分片与结构化内容、检查调用 ID | 到达顺序和最终文本顺序何时不同 |
 | [langgraph/agent.state.ts](lc-lg-runtime/langgraph/agent.state.ts) | 定义追加型消息与步骤、覆盖型回执与计数 | 哪些字段只返回增量 |
 | [langgraph/agent.graph.ts](lc-lg-runtime/langgraph/agent.graph.ts) | 定义三个节点和条件边，记录执行与观察 | 最后一轮为何不会多发一次模型请求 |
 | [langgraph/langgraph-orchestrator.ts](lc-lg-runtime/langgraph/langgraph-orchestrator.ts) | 编译图、过滤委派权限、注入本次依赖、描述图结构 | 同一张图如何服务并发请求 |
@@ -142,12 +143,13 @@ sequenceDiagram
 | --- | --- | --- |
 | [store/internal/load-store-config.ts](store/internal/load-store-config.ts) | 首次使用时解析文件路径或自定义实现 | 旧项目为何可以没有 ai |
 | [store/internal/files.ts](store/internal/files.ts) | ID 检查、分区摘要、临时文件与原子替换 | 哪一步后才能让读者看到新版本 |
+| [store/internal/thread-index.ts](store/internal/thread-index.ts) | 合并冷扫描，有界保存会话排序键，二分定位游标 | 写入、取消或超限后谁可以发布扫描结果 |
 | [store/file-trace.store.ts](store/file-trace.store.ts) | 在用户分区保存每次运行 | 其他用户持有 runId 为何仍读不到 |
 | [store/file-memory.store.ts](store/file-memory.store.ts) | 在用户与助手分区读写、翻页和删除 | 同一毫秒的两条记录如何排序 |
 | [store/file-vector.store.ts](store/file-vector.store.ts) | 懒加载索引、余弦排序、替换后更新缓存 | 旧缓存何时失效 |
 | [memory/internal/load-memory-config.ts](memory/internal/load-memory-config.ts) | 归一化消息窗口、等候人数和超时 | 允许零位等待者会如何处理第二问 |
 | [memory/thread.ts](memory/thread.ts) | 确定会话 ID，追加问答并裁剪 | 两条消息能存几轮 |
-| [memory/checkpoint.ts](memory/checkpoint.ts) | 投影安全字段、裁剪消息、生成预览与比较版本 | 旧文件在读取后会重写吗 |
+| [memory/checkpoint.ts](memory/checkpoint.ts) | 投影安全字段、裁剪消息、交接一次续问窗口、生成预览与比较版本 | 拦截或异常时谁清空未消费的窗口 |
 | [memory/thread-queue.ts](memory/thread-queue.ts) | 按键维护等待、超时、取消与回收 | 等待中的异常为什么要在 try 之前处理 |
 | [memory/thread.service.ts](memory/thread.service.ts) | 为两个 runner 和会话读删提供共同顺序 | 为什么 resume 要在队首检查 |
 | [guardrail/internal/load-guardrail-config.ts](guardrail/internal/load-guardrail-config.ts) | 启动时编译规则 | 非法正则在哪个阶段报错 |
@@ -159,3 +161,7 @@ sequenceDiagram
 ## Part4 · 恢复与续问
 
 [业务页面](../../../elpis-demo/app/pages/widgets/agent-chat/agent-chat.vue) 从 sessionStorage 取 ID，读取当前记忆窗口。[最近会话面板](../../../elpis-demo/app/pages/widgets/agent-chat/thread-history.vue) 打开时才加载摘要。选择后发起的 [POST](../controller/ai.ts) 带有 threadId 和 resume。运行先在 [ThreadService](memory/thread.service.ts) 排队，再进入 T14 图中的生命周期。这里的 Checkpoint 用于问答历史，不能恢复执行到一半的工具。跟 [三次重启实验](../../sdd/part4-threads/lab.mjs) 追踪恢复与删除。
+
+## Part5 · 沿数据的寿命找优化点
+
+[路由加载](../../xeno-core/loader/router-schema.ts)与[工具注册](tool/tool.registry.ts)通过[校验器工具](../../xeno-core/utils/schema-validator.ts)复用长期稳定的规则。[中间件](../middleware/api-params-verify.ts)每次仍要核对输入。续问历史只在单次运行内交接，查询索引只保存排序键，文本增量可以立刻写到页面。运行 [9 个工作量检查](../../sdd/part5-performance/check.mjs)，再按[对照结果](../../sdd/part5-performance/walkthrough.md)逐层解释这些差别。

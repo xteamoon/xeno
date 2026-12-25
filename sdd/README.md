@@ -13,7 +13,7 @@
 | TypeScript | [part2-ts/](part2-ts/) |
 | Agent | [需求](part3-agent/spec.md) · [方案](part3-agent/plan.md) · [任务板](part3-agent/tasks.md) |
 | 可靠会话 | [需求](part4-threads/spec.md) · [方案](part4-threads/plan.md) · [任务板](part4-threads/tasks.md) · [施工单](part4-threads/steps.md) · [学习路线](part4-threads/learn.md) |
-| 性能与架构 | [需求](part5-performance/spec.md) · [开源对照与方案](part5-performance/plan.md) · [任务板](part5-performance/tasks.md) · [施工单](part5-performance/steps.md) · [学习路线](part5-performance/learn.md) |
+| 性能与架构 | [需求](part5-performance/spec.md) · [开源对照与方案](part5-performance/plan.md) · [任务板](part5-performance/tasks.md) · [施工单](part5-performance/steps.md) · [学习路线](part5-performance/learn.md) · [实测与复现](part5-performance/walkthrough.md) |
 
 > 原「Part2 · Nest」已取消：服务端保持 Koa，Part2 改为 JavaScript → TypeScript（Node 原生类型剥离），Part3 在其之上只做 Agent。
 

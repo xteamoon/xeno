@@ -1,11 +1,10 @@
 // 在 xeno 运行 node sdd/one-day/agent-lab.mjs jd，也可将 jd 换成 all。
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { FileMemoryStore } from '../../app/ai/store/file-memory.store.ts';
+import { openLab } from './lab-runtime.mjs';
 
 const cases = {
 	jd: '查询 jd 项目',
@@ -30,15 +29,9 @@ const saveTo = file && resolve(file);
 const ids = selected === 'all' ? Object.keys(cases) : [selected];
 assert.ok(ids.every(id => Object.hasOwn(cases, id)), '可选场景：' + [...Object.keys(cases), 'all'].join(', '));
 
-const demo = resolve(import.meta.dirname, '../../../elpis-demo');
-process.chdir(demo);
-process.env._ENV = 'local';
-const requireDemo = createRequire(join(demo, 'package.json'));
-assert.equal(requireDemo.resolve('xeno'), resolve(import.meta.dirname, '../../index.cjs'),
-	'请确保 elpis-demo 的 xeno 依赖指向同级源码。');
-const { application } = await import('../../../elpis-demo/test/helpers/application.mjs');
-const { readEvents } = await import('../../../elpis-demo/app/pages/common/ai-stream.js');
-const { runAssertions } = requireDemo('xeno').ai.assertions;
+const { application, readEvents, ai, storeModule } = await openLab();
+const { FileMemoryStore } = storeModule('file-memory.store');
+const { runAssertions } = ai.assertions;
 
 function call(name, input, id, index = 0) {
 	return { id, index, function: { name, arguments: JSON.stringify(input) } };

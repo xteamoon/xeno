@@ -3,21 +3,14 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { partition } from '../../app/ai/store/internal/files.ts';
+import { openLab } from './lab-runtime.mjs';
 
-const demo = resolve(import.meta.dirname, '../../../elpis-demo');
 const withPage = process.argv.includes('--ui');
-process.chdir(demo);
-process.env._ENV = 'local';
-const requireDemo = createRequire(join(demo, 'package.json'));
-assert.equal(requireDemo.resolve('xeno'), resolve(import.meta.dirname, '../../index.cjs'),
-	'请在 elpis-demo 安装指向同级源码的 file:../xeno 依赖。');
-const { application } = await import('../../../elpis-demo/test/helpers/application.mjs');
-const { readEvents } = await import('../../../elpis-demo/app/pages/common/ai-stream.js');
+const { application, readEvents, storeModule } = await openLab();
+const { partition } = storeModule('internal/files');
 
 function call(name, input, index = 0) {
 	return { index, id: 'call-' + index, function: { name, arguments: JSON.stringify(input) } };
