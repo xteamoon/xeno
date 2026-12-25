@@ -6,6 +6,8 @@
 
 学习 Agent Runtime 可从 [九项实操与验收](sdd/part3-agent/walkthrough.md)、[逐文件源码地图](app/ai/README.md) 和 [配置与端点](#agent-runtime) 开始。
 
+继续学[可靠会话](sdd/part4-threads/walkthrough.md)。用 Node 24 运行 `node sdd/part4-threads/lab.mjs`，观察应用重启后恢复、续问、拒绝过时删除和单独保留 Trace 的全过程。
+
 ## 一个企业级全栈应用框架。
 
 包名：`xeno`。框架代码为 TypeScript（Node 原生类型剥离运行）；入口桥为根目录 `index.cjs`，公开 API 在 `xeno.ts`。业务项目仍可用 JavaScript，`require('xeno')` 写法不变。
@@ -422,6 +424,7 @@ flowchart TD
 | embedding | default、models、batchSize | 默认每批 10 条，未配不注册检索工具 |
 | rag | chunk.size、chunk.overlap、topK、tool、chunker.use | 默认 500、80、4，配置修改后按需重建索引 |
 | runtime | maxIterations、maxDelegateDepth | 默认 5 轮、2 层，根深度 0 |
+| runtime | maxPendingPerThread、threadQueueTimeoutMs | 同一应用每个会话默认最多 8 人等候、等候 30000 毫秒。人数设为 0 时忙碌即拒绝 |
 | guardrail | blockedKeywords、blockedPatterns | 规则来自业务侧 |
 | eval | casesGlob、reportPath、apiBase | 业务命令与报告使用 |
 
@@ -436,12 +439,17 @@ flowchart TD
 | /api/ai/skill/:name/invoke | POST | 管理员直接调试，body 为技能输入 |
 | /api/ai/tool/list | GET | 工具名、说明、Schema 和来源 |
 | /api/ai/agent/list | GET | Agent 声明与提示词摘要 |
-| /api/ai/agent/run | POST | agent、input、可选 threadId → runId、output、steps、threadId |
+| /api/ai/agent/run | POST | agent、input、可选 threadId 和 resume → runId、output、steps、threadId。resume 为 true 时只续问已有 ID |
 | /api/ai/agent/run/stream | POST | 同上，step 和 delta 按产生顺序到达，done 内含完整结果 |
 | /api/ai/agent/graph | GET | 实际图的节点与边 |
+| /api/ai/thread/list | POST | agent、可选 limit 和 before → items、可选 next、canDelete。每页默认 10，最多 20 |
+| /api/ai/thread/get | POST | agent、threadId → 当前消息窗口、更新时间与 revision |
+| /api/ai/thread/delete | POST | agent、threadId、revision → threadId、deleted。仅删除本人当前助手的记忆，保留 Trace |
 | /api/ai/trace/:runId | GET | 只读本人记录，找不到或无权查看均返回 40403 |
 | /api/ai/rag/ingest | POST | 管理员传空对象或业务根下的相对 path，返回 ingested、chunks |
 | /api/eval/report | GET | 仅 demo，管理员读取最近一次报告 |
+
+同一运行时中，公开 runner 按「用户、Agent、threadId」串行执行每次根运行。等待中断不启动模型。`app.ai.threads` 的 list、get、delete 使用服务端确认的身份。缺失或无权访问的会话返回 40404，版本冲突返回 40901，队满或等候超时返回 42901。单实例适用范围、旧存储驱动和实际用例见 [Part4](sdd/part4-threads/walkthrough.md)。
 
 ### 四种扩展
 

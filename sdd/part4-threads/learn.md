@@ -27,3 +27,5 @@
 - [T15 · 队列、取消与运行边界](lessons/T15.md)
 - [T16 · 文件分页、窗口和版本保护](lessons/T16.md)
 - [T17 · 路由、签名、身份和明确续问](lessons/T17.md) · [业务 HTTP 实验](../../../elpis-demo/docs/T17.md)
+- [T18 · 刷新恢复、异步竞争与删除确认](../../../elpis-demo/docs/T18.md)
+- [T19 · 三次启动实验与验收](walkthrough.md) · [实验源码](lab.mjs)

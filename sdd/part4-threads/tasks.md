@@ -39,3 +39,19 @@
 [T17](lessons/T17.md) 与 [demo 实验](../../../elpis-demo/docs/T17.md) `769cd68`。框架 typecheck、lint、70 项通过，业务 typecheck、16 项通过。新增的两项 HTTP 测试单独连跑五次。注册的两个身份与两个助手隔离，跨分区查删得 40404。删后强制续问仅一条 SSE error，模型和 Trace 次数未增加，原来的 Trace 仍可读。
 
 并发测试避免直接等待排队请求的响应头。先观察 runner 收到 B，再放行 A。第二组模型输入为 A、答A、B，落盘四条消息。原来的通用错误提示会把存储异常解释成模型故障，改为操作会话时的专用提示并验证原始路径未回显。T16 版本为 `d4fc6d7`。
+
+### 2026-12-26 · T18 与 T19
+
+[T18 业务组件与 Chrome 实验](../../../elpis-demo/docs/T18.md) `7e8fe36`。最初手机视口 390 像素，聊天区仍有 976 像素，定位到通用容器的最小宽度，在业务页面限定覆盖范围。第二次验证时一条追问改变排序，目标落到了下一页，修改测试先加载更多。最终宽屏与窄屏均检查，2 条浏览器流程通过。此前 T17 框架提交 `50b7fcf`。
+
+[T19 重启、发布和回归](walkthrough.md) 包含本次三仓验收、打包副本与已知限制。真实模型和实际账号仍待另行验收。
+
+| 步骤 | 仓库与提交 | 复习入口 |
+| --- | --- | --- |
+| SDD | xeno `0bebd06` | [规格](spec.md) · [方案](plan.md) |
+| L10 | agent-demo `0d58c5c` | [裸脚本](../../../agent-demo/10-thread-race.mjs) |
+| T15 | xeno `8bd0d4c` | [排队](lessons/T15.md) |
+| T16 | xeno `d4fc6d7` | [存储](lessons/T16.md) |
+| T17 | xeno `50b7fcf` · demo `769cd68` | [接口](lessons/T17.md) |
+| T18 | elpis-demo `7e8fe36` | [页面](../../../elpis-demo/docs/T18.md) |
+| T19 | xeno 本次提交 | [实验与证据](walkthrough.md) |

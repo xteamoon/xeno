@@ -26,7 +26,7 @@
 | `mcp/` | 连接 stdio 或 HTTP 服务，将远端能力适配为工具 | T8 |
 | `embedding/` | 将文本转成向量 | T9 |
 | `rag/` | 切分文档、建立索引、检索片段 | T9 |
-| `memory/` | 管理会话窗口与检查点 | T10 |
+| `memory/` | 管理会话窗口、按键排队、浏览和删除 | T10、T15–T17 |
 | `guardrail/` | 在循环前检查输入 | T11 |
 | `eval/` | 提供可在业务侧复用的断言函数 | T11 |
 | `lc-lg-runtime/` | 用 LangChain 规划、LangGraph 编排 | T12 |
@@ -143,13 +143,19 @@ sequenceDiagram
 | [store/internal/load-store-config.ts](store/internal/load-store-config.ts) | 首次使用时解析文件路径或自定义实现 | 旧项目为何可以没有 ai |
 | [store/internal/files.ts](store/internal/files.ts) | ID 检查、分区摘要、临时文件与原子替换 | 哪一步后才能让读者看到新版本 |
 | [store/file-trace.store.ts](store/file-trace.store.ts) | 在用户分区保存每次运行 | 其他用户持有 runId 为何仍读不到 |
-| [store/file-memory.store.ts](store/file-memory.store.ts) | 在用户与助手分区按 threadId 保存历史 | 切换助手能看到旧记录吗 |
+| [store/file-memory.store.ts](store/file-memory.store.ts) | 在用户与助手分区读写、翻页和删除 | 同一毫秒的两条记录如何排序 |
 | [store/file-vector.store.ts](store/file-vector.store.ts) | 懒加载索引、余弦排序、替换后更新缓存 | 旧缓存何时失效 |
-| [memory/internal/load-memory-config.ts](memory/internal/load-memory-config.ts) | 归一化窗口，非法值回落到 20 | 单位是句子、轮数还是消息 |
+| [memory/internal/load-memory-config.ts](memory/internal/load-memory-config.ts) | 归一化消息窗口、等候人数和超时 | 允许零位等待者会如何处理第二问 |
 | [memory/thread.ts](memory/thread.ts) | 确定会话 ID，追加问答并裁剪 | 两条消息能存几轮 |
-| [memory/checkpoint.ts](memory/checkpoint.ts) | 隔离读写与窗口策略 | 磁盘记录过长时下一次会加载多少 |
+| [memory/checkpoint.ts](memory/checkpoint.ts) | 投影安全字段、裁剪消息、生成预览与比较版本 | 旧文件在读取后会重写吗 |
+| [memory/thread-queue.ts](memory/thread-queue.ts) | 按键维护等待、超时、取消与回收 | 等待中的异常为什么要在 try 之前处理 |
+| [memory/thread.service.ts](memory/thread.service.ts) | 为两个 runner 和会话读删提供共同顺序 | 为什么 resume 要在队首检查 |
 | [guardrail/internal/load-guardrail-config.ts](guardrail/internal/load-guardrail-config.ts) | 启动时编译规则 | 非法正则在哪个阶段报错 |
 | [guardrail/guardrail.ts](guardrail/guardrail.ts) | 执行关键词与正则检查 | 重复检查同一条输入是否稳定 |
 | [eval/assertions.ts](eval/assertions.ts) | 对步骤和输出做纯函数断言 | 为什么回答里写出工具名还会失败 |
 
 [九项演示与验收](../../sdd/part3-agent/walkthrough.md) 给出了从页面触发这些断点的顺序。
+
+## Part4 · 恢复与续问
+
+[业务页面](../../../elpis-demo/app/pages/widgets/agent-chat/agent-chat.vue) 从 sessionStorage 取 ID，读取当前记忆窗口。[最近会话面板](../../../elpis-demo/app/pages/widgets/agent-chat/thread-history.vue) 打开时才加载摘要。选择后发起的 [POST](../controller/ai.ts) 带有 threadId 和 resume。运行先在 [ThreadService](memory/thread.service.ts) 排队，再进入 T14 图中的生命周期。这里的 Checkpoint 用于问答历史，不能恢复执行到一半的工具。跟 [三次重启实验](../../sdd/part4-threads/lab.mjs) 追踪恢复与删除。
