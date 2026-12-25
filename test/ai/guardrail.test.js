@@ -11,7 +11,8 @@ describe('输入拦截', () => {
 		runtime.trace.store = { save: async (_, record) => saved.push(record) };
 		let calls = 0;
 		runtime.llm.stream = () => { calls++; throw new Error(); };
-		runtime.orchestrator.deps.memory = { load: () => { calls++; }, save: () => { calls++; } };
+		// 从配置边界观察懒加载，不依赖编排器内部结构。
+		app.config.ai.store = { get memory() { calls++; throw new Error('拦截时不应解析记忆'); } };
 		for (const input of ['AbC', 'pattern', 'pattern', '数字1']) {
 			const result = await runtime.orchestrator.run('test', input, { userId: 'a' });
 			assert.equal(saved.at(-1).status, 'blocked');
@@ -22,6 +23,7 @@ describe('输入拦截', () => {
 		}
 		assert.equal(calls, 0);
 		await runtime.close();
+		delete app.config.ai.store;
 		guardrail.blockedPatterns.push('[');
 		assert.throws(() => createAiRuntime(app), /guardrail/);
 	});

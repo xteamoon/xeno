@@ -21,7 +21,9 @@ import { resolveStore, resolveTraceStore } from './store/internal/load-store-con
 import { FileVectorStore } from './store/file-vector.store.ts';
 import { FileMemoryStore } from './store/file-memory.store.ts';
 import { Checkpoint } from './memory/checkpoint.ts';
-import { resolveMaxTurns } from './memory/internal/load-memory-config.ts';
+import { ThreadQueue } from './memory/thread-queue.ts';
+import { ThreadService } from './memory/thread.service.ts';
+import { resolveMaxTurns, resolveThreadQueueOptions } from './memory/internal/load-memory-config.ts';
 import { EmbeddingGateway } from './embedding/embedding.gateway.ts';
 import { embeddingConfig } from './embedding/internal/load-embedding-config.ts';
 import { Retriever } from './rag/retriever.ts';
@@ -50,8 +52,10 @@ export function createAiRuntime(app: XenoApp): AiRuntime {
 		if (!result.safe) return { rule: result.reason!, output: '这个请求触发了输入限制，请换一种方式提问。' };
 	};
 	const deps = { executor, agents, skills, tools, trace, memory, guard };
-	const nativeOrchestrator = new Orchestrator({ ...deps, planner });
-	const orchestrator = new LangGraphOrchestrator(deps, new LangChainPlanner(app), resolveMaxIterations(app));
+	const threads = new ThreadService(agents, new ThreadQueue(resolveThreadQueueOptions(app)));
+	const nativeOrchestrator = { run: threads.schedule(new Orchestrator({ ...deps, planner })) };
+	const graph = new LangGraphOrchestrator(deps, new LangChainPlanner(app), resolveMaxIterations(app));
+	const orchestrator = { run: threads.schedule(graph), describe: () => graph.describe() };
 	registerDelegateTools(tools, agents, { orchestrator, trace, maxDepth: resolveMaxDelegateDepth(app) });
 	// extend 可能先加载 ai 再加载 logger，等同步挂载结束后再访问日志实例。
 	const mcp = new McpLoader(loadMcpConfig(app));

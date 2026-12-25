@@ -67,7 +67,9 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 				onStep: step => stream.send('step', step),
 				onDelta: text => stream.send('delta', { text })
 			}).then(data => stream.send('done', { success: true, data, metadata: {} }))
-				.catch(error => stream.send('error', { success: false, code: 50000, message: safeMessage(error) }))
+				.catch(error => stream.send('error', {
+					success: false, code: error instanceof AiError ? error.code : 50000, message: safeMessage(error)
+				}))
 				.finally(stream.close);
 		});
 	}

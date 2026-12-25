@@ -7,13 +7,13 @@ const { createAiRuntime } = require('../../app/ai/index.ts');
 const { resolveLlmProvider } = require('../../app/ai/llm/internal/load-llm-config.ts');
 const { openSse } = require('../../app/ai/http/sse.ts');
 
-function setup(model = { use: 'test/fixtures/provider.ts' }) {
+function setup(model = { use: 'test/fixtures/provider.ts' }, ai = {}) {
 	const app = new Koa();
 	const logs = [];
 	app.logger = { info: (...args) => logs.push(args), error: (...args) => logs.push(args) };
 	app.businessPath = __dirname;
 	app.options = {};
-	app.config = { ai: { llm: { default: 'example', models: { example: model } } } };
+	app.config = { ai: { ...ai, llm: { default: 'example', models: { example: model } } } };
 	require('../../xeno-core/loader/middleware.ts').default(app);
 	require('../../xeno-core/loader/router-schema.ts').default(app);
 	require('../../xeno-core/loader/controller.ts').default(app);
@@ -47,6 +47,37 @@ function events(response) {
 }
 
 describe('对话 HTTP 与 SSE', () => {
+	it('同一会话队满时 JSON 和 SSE 都保留 42901，拒绝请求不产生额外 Trace', async () => {
+		const { app, post } = setup(undefined, {
+			runtime: { maxPendingPerThread: 0 }, guardrail: { blockedKeywords: ['blocked'] }
+		});
+		await app.ai.ready;
+		app.ai.agents.get = name => ({ name, tools: [], skills: [] });
+		const reached = Promise.withResolvers();
+		const release = Promise.withResolvers();
+		const traces = [];
+		app.ai.trace.store = { save: async (_, record) => {
+			traces.push(record);
+			reached.resolve();
+			await release.promise;
+		} };
+		const route = '/api/ai/agent/run';
+		const body = { agent: 'one', input: 'blocked', threadId: 'same' };
+		const first = post(route).send(body).then(res => res.body);
+		try {
+			await reached.promise;
+			const json = await post(route).send(body);
+			assert.equal(json.body.code, 42901);
+			const stream = await post(route + '/stream').buffer(true).send(body);
+			assert.deepEqual(events(stream), [{ event: 'error', data: json.body }]);
+			assert.equal(traces.length, 1);
+		} finally {
+			release.resolve();
+			assert.equal((await first).success, true);
+			await app.ai.close();
+		}
+	});
+
 	it('签名、身份和参数检查失败时均以 JSON 结束，未调用模型', async () => {
 		const { app, post } = setup();
 		const provider = resolveLlmProvider(app);

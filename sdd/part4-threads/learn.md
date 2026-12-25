@@ -20,3 +20,8 @@
 使用仓库指定的 Node 24，三个仓库保持同级。所有实验先用临时数据。框架用 `npm run typecheck && npm run lint && npm test`。业务侧用 `npm run typecheck && npm run test:ai`。练习场用 `npm test`。浏览器需要开发模板、对应的 Vite 和本机 Chrome。发布验证在独立副本里运行。
 
 沿用 [Part3 逐文件地图](../../app/ai/README.md) 和[七小时专题](../one-day/agent.md)补课。完成后试着解释运行记录 Trace、模型记忆 Checkpoint、当前标签页组件状态三个对象在「刷新、追问、删除」之后分别如何改变。
+
+## 已有教材
+
+- [L10 · 用数组复现两个成功回复丢掉一轮](../../../agent-demo/lessons/L10.md)
+- [T15 · 队列、取消与运行边界](lessons/T15.md)
