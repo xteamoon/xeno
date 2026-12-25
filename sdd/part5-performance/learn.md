@@ -2,6 +2,8 @@
 
 [需求](spec.md) · [开源项目对照](plan.md) · [任务板](tasks.md) · [施工单](steps.md)
 
+先跟 [L11 的最小实验](../../../agent-demo/lessons/L11.md)分清排队和合并，再运行 [T20 的离线基准](lessons/T20.md)。
+
 ## 先做四个预测
 
 | 路径 | 预测 | 核对方式 |
