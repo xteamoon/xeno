@@ -12,6 +12,7 @@
 | Vite | [part1-vite/](part1-vite/) |
 | TypeScript | [part2-ts/](part2-ts/) |
 | Agent | [需求](part3-agent/spec.md) · [方案](part3-agent/plan.md) · [任务板](part3-agent/tasks.md) |
+| 可靠会话 | [需求](part4-threads/spec.md) · [方案](part4-threads/plan.md) · [任务板](part4-threads/tasks.md) · [施工单](part4-threads/steps.md) · [学习路线](part4-threads/learn.md) |
 
 > 原「Part2 · Nest」已取消：服务端保持 Koa，Part2 改为 JavaScript → TypeScript（Node 原生类型剥离），Part3 在其之上只做 Agent。
 
