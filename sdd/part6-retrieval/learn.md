@@ -11,3 +11,8 @@
 5. 给一个循环标上 async，它在循环中会自动处理浏览器的取消事件吗？
 
 从 [L5 的最小检索](../../../agent-demo/lessons/L5.md)和 [T9 的真实灌库流程](../part3-agent/lessons/T9.md)开始。再对照 [Part5 的共享读取](../part5-performance/lessons/T23.md)，分别说出文件、查询和结果的所有者。
+
+## 实验顺序
+
+- [L12 · 只留前两名](../../../agent-demo/lessons/L12.md)。交换同分记录，观察哪一个占住最后一个名额。
+- [T26 · 要四条证据，先算了多少遍](lessons/T26.md)。观察不同问题对同一份索引的重复工作。
