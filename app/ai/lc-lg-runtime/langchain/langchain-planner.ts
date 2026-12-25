@@ -1,11 +1,12 @@
 import { ChatOpenAI } from '@langchain/openai';
-import { AIMessage, HumanMessage, SystemMessage, ToolMessage, type AIMessageChunk } from '@langchain/core/messages';
-import type { LlmMessage, LlmToolCall } from '../../../../types/ai.d.ts';
+import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
+import type { LlmMessage } from '../../../../types/ai.d.ts';
 import type { XenoApp } from '../../../../types/app.ts';
 import { resolveLlmConfig, resolveLlmProvider } from '../../llm/internal/load-llm-config.ts';
 import { AiError } from '../../errors.ts';
 import type { Session } from '../../runtime/run-session.ts';
 import { asBoundTool } from './skill-tool.adapter.ts';
+import { collectMessage } from './collect-message.ts';
 
 function asMessage(message: LlmMessage) {
 	const content = message.content ?? '';
@@ -46,24 +47,6 @@ export class LangChainPlanner {
 		});
 		const bound = tools.length ? llm.bindTools(tools.map(asBoundTool)) : llm;
 		const stream = await bound.stream(messages.map(asMessage), { signal: hooks.signal });
-		let response: AIMessageChunk | undefined;
-		for await (const chunk of stream) {
-			hooks.signal?.throwIfAborted();
-			response = response ? response.concat(chunk) : chunk;
-			if (chunk.text) await hooks.onDelta?.(chunk.text);
-		}
-		if (!response) throw new AiError('模型未返回消息');
-		const calls: LlmToolCall[] = [];
-		for (const call of response.tool_calls ?? []) {
-			calls.push({ type: 'function', id: call.id ?? '', function: { name: call.name, arguments: JSON.stringify(call.args) } });
-		}
-		for (const call of response.invalid_tool_calls ?? []) {
-			calls.push({ type: 'function', id: call.id ?? '', function: { name: call.name ?? '', arguments: call.args ?? '' } });
-		}
-		if (calls.some(call => !call.id || !call.function.name) || new Set(calls.map(call => call.id)).size !== calls.length) {
-			throw new AiError('模型调用缺少名称或唯一 ID');
-		}
-		return calls.length ? { role: 'assistant', content: response.text || null, tool_calls: calls }
-			: { role: 'assistant', content: response.text };
+		return collectMessage(stream, hooks);
 	}
 }
