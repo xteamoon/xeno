@@ -4,12 +4,9 @@ import { lstat, opendir, unlink } from 'node:fs/promises';
 import type { MemoryScope, MemoryStore, ThreadCheckpoint, ThreadCursor, ThreadQuery } from '../../../types/ai.d.ts';
 import { AiError } from '../errors.ts';
 import { assertId, isId, partition, readJson, replaceJson } from './internal/files.ts';
+import { ThreadIndex, keepNewest, newestFirst } from './internal/thread-index.ts';
 
-function newestFirst(a: ThreadCursor, b: ThreadCursor) {
-	if (a.updatedAt !== b.updatedAt) return b.updatedAt - a.updatedAt;
-	if (a.threadId === b.threadId) return 0;
-	return a.threadId > b.threadId ? -1 : 1;
-}
+const BATCH_SIZE = 8;
 
 async function info(file: string) {
 	try {
@@ -21,6 +18,7 @@ async function info(file: string) {
 
 export class FileMemoryStore implements MemoryStore {
 	private readonly root: string;
+	private readonly index = new ThreadIndex();
 	constructor(root: string) { this.root = root; }
 
 	private async directory({ userId, agent }: MemoryScope) {
@@ -30,9 +28,9 @@ export class FileMemoryStore implements MemoryStore {
 		return dir;
 	}
 
-	private async file(scope: MemoryScope, threadId: string) {
+	private async file(dir: string, threadId: string) {
 		assertId(threadId);
-		const file = path.join(await this.directory(scope), threadId + '.json');
+		const file = path.join(dir, threadId + '.json');
 		const stat = await info(file);
 		if (stat && !stat.isFile()) throw new AiError('会话文件异常');
 		return file;
@@ -49,39 +47,96 @@ export class FileMemoryStore implements MemoryStore {
 	}
 
 	async load(scope: MemoryScope, threadId: string) {
-		return this.read(await this.file(scope, threadId), threadId);
+		const dir = await this.directory(scope);
+		return this.read(await this.file(dir, threadId), threadId);
 	}
 
 	async save(scope: MemoryScope, checkpoint: ThreadCheckpoint) {
-		await replaceJson(await this.file(scope, checkpoint.threadId), checkpoint);
+		const dir = await this.directory(scope);
+		const { threadId, updatedAt } = checkpoint;
+		if (!Number.isSafeInteger(updatedAt) || updatedAt < 0) throw new AiError('会话记录异常');
+		await replaceJson(await this.file(dir, threadId), checkpoint);
+		this.index.changed(dir, threadId, updatedAt);
 	}
 
 	async delete(scope: MemoryScope, threadId: string) {
-		await unlink(await this.file(scope, threadId));
+		const dir = await this.directory(scope);
+		await unlink(await this.file(dir, threadId));
+		this.index.changed(dir, threadId);
 	}
 
-	async list(scope: MemoryScope, { limit, before }: ThreadQuery, signal?: AbortSignal) {
-		const dir = await this.directory(scope);
-		const page: ThreadCheckpoint[] = [];
+	private async scan(dir: string, add: (row: ThreadCheckpoint) => void, signal?: AbortSignal) {
+		signal?.throwIfAborted();
 		let entries;
 		try {
 			entries = await opendir(dir);
 		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code === 'ENOENT') return page;
+			if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
 			throw error;
 		}
+		const batch: string[] = [];
+		const flush = async () => {
+			const rows = await Promise.all(batch.map(id => this.read(path.join(dir, id + '.json'), id)));
+			batch.length = 0;
+			signal?.throwIfAborted();
+			// 目录枚举和打开文件之间另一请求可能刚好删除该文件。
+			for (const row of rows) if (row) add(row);
+		};
 		for await (const entry of entries) {
 			signal?.throwIfAborted();
 			if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
 			const id = entry.name.slice(0, -5);
 			if (!isId(id)) continue;
-			const record = await this.read(path.join(dir, entry.name), id);
-			// 列表扫描时另一请求可能刚好删除该文件。
-			if (!record || (before && newestFirst(record, before) <= 0)) continue;
-			page.push(record);
-			page.sort(newestFirst);
-			if (page.length > limit) page.pop();
+			batch.push(id);
+			if (batch.length === BATCH_SIZE) await flush();
 		}
+		if (batch.length) await flush();
+	}
+
+	private async readPage(dir: string, keys: ThreadCursor[], signal?: AbortSignal) {
+		const page: ThreadCheckpoint[] = [];
+		for (let i = 0; i < keys.length; i += BATCH_SIZE) {
+			const batch = keys.slice(i, i + BATCH_SIZE);
+			const rows = await Promise.all(batch.map(async ({ threadId }) =>
+				this.read(await this.file(dir, threadId), threadId)));
+			signal?.throwIfAborted();
+			for (const [j, row] of rows.entries()) {
+				if (!row || row.updatedAt !== batch[j].updatedAt) {
+					// 文件在取页期间被删除或改变了顺序，不能直接返回短页。
+					this.index.invalidate(dir, batch[j]);
+					return;
+				}
+				page.push(row);
+			}
+		}
+		return page;
+	}
+
+	async list(scope: MemoryScope, query: ThreadQuery, signal?: AbortSignal) {
+		signal?.throwIfAborted();
+		const dir = await this.directory(scope);
+		const page: ThreadCheckpoint[] = [];
+		const select = (record: ThreadCheckpoint) => {
+			if (!query.before || newestFirst(record, query.before) > 0) keepNewest(page, record, query.limit);
+		};
+		let scanned = false;
+		const keys = await this.index.page(dir, query, (add, shared) => {
+			// 发起扫描者顺手保留自己的一页，避免把刚读过的文件再打开一次。共享索引只保存排序键。
+			scanned = true;
+			return this.scan(dir, row => {
+				add(row);
+				select(row);
+			}, shared);
+		}, signal);
+		signal?.throwIfAborted();
+		if (scanned) return page;
+		if (keys) {
+			const current = await this.readPage(dir, keys, signal);
+			if (current) return current;
+		}
+
+		// 超出索引范围或排序键已失效时，只保留这一页所需的记录。
+		await this.scan(dir, select, signal);
 		return page;
 	}
 }
