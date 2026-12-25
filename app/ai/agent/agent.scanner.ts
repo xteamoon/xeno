@@ -13,7 +13,8 @@ export class AgentScanner implements AgentCatalog {
 		this.definitions = scanDefinitions<AgentDefinition>(dir, 'agent', agent =>
 			names(agent.skills) && names(agent.tools) && !('execute' in agent)
 			&& (agent.agents === undefined || names(agent.agents))
-			&& [agent.description, agent.prompt, agent.model].every(value => value === undefined || typeof value === 'string'));
+			&& [agent.description, agent.prompt, agent.model].every(value => value === undefined || typeof value === 'string')
+				? agent : undefined);
 	}
 
 	get(name: string) { return this.definitions.get(name); }

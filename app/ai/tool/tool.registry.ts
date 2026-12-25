@@ -1,5 +1,5 @@
 import type { SkillCatalog, ToolCatalog, ToolDefinition } from '../../../types/ai.d.ts';
-import { validSchema } from '../skill/validate-input.ts';
+import { prepareDefinition } from '../skill/validate-input.ts';
 
 export class ToolRegistry implements ToolCatalog {
 	private readonly tools = new Map<string, ToolDefinition>();
@@ -13,10 +13,9 @@ export class ToolRegistry implements ToolCatalog {
 		if (this.tools.has(def.name) || this.skills?.get(def.name)) {
 			throw new Error('[ai] duplicate tool or skill: ' + def.name);
 		}
-		if (!def.name?.trim() || !def.description?.trim() || !validSchema(def.inputSchema) || typeof def.execute !== 'function') {
-			throw new Error('[ai] invalid tool: ' + def.name);
-		}
-		this.tools.set(def.name, def);
+		const registered = def.name?.trim() && prepareDefinition(def);
+		if (!registered) throw new Error('[ai] invalid tool: ' + def.name);
+		this.tools.set(def.name, registered);
 	}
 
 	get(name: string) { return this.tools.get(name); }
