@@ -3,8 +3,12 @@ import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { AiError } from '../../errors.ts';
 
+export function isId(value: unknown): value is string {
+	return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value);
+}
+
 export function assertId(value: string): void {
-	if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(value)) throw new AiError('标识格式不合法', 442);
+	if (!isId(value)) throw new AiError('标识格式不合法', 442);
 }
 
 export function partition(...keys: string[]): string {
@@ -12,9 +16,9 @@ export function partition(...keys: string[]): string {
 	return createHash('sha256').update(JSON.stringify(keys)).digest('hex');
 }
 
-export async function readJson<T>(file: string): Promise<T | undefined> {
+export async function readJson<T>(file: string, flag?: number): Promise<T | undefined> {
 	try {
-		return JSON.parse(await readFile(file, 'utf8')) as T;
+		return JSON.parse(await readFile(file, { encoding: 'utf8', flag })) as T;
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
 		throw error;

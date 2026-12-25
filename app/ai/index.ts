@@ -52,7 +52,7 @@ export function createAiRuntime(app: XenoApp): AiRuntime {
 		if (!result.safe) return { rule: result.reason!, output: '这个请求触发了输入限制，请换一种方式提问。' };
 	};
 	const deps = { executor, agents, skills, tools, trace, memory, guard };
-	const threads = new ThreadService(agents, new ThreadQueue(resolveThreadQueueOptions(app)));
+	const threads = new ThreadService(agents, new ThreadQueue(resolveThreadQueueOptions(app)), memory);
 	const nativeOrchestrator = { run: threads.schedule(new Orchestrator({ ...deps, planner })) };
 	const graph = new LangGraphOrchestrator(deps, new LangChainPlanner(app), resolveMaxIterations(app));
 	const orchestrator = { run: threads.schedule(graph), describe: () => graph.describe() };
@@ -71,6 +71,7 @@ export function createAiRuntime(app: XenoApp): AiRuntime {
 	});
 
 	return {
+		threads,
 		rag,
 		skills,
 		tools,

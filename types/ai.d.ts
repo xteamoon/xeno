@@ -99,6 +99,8 @@ export interface AgentDefinition {
 }
 
 export interface AiRuntime {
+	/** 只接受调用方已确认的身份。HTTP 由登录态填充 userId。 */
+	threads: ThreadDirectory;
 	rag: {
 		ingestFromDirectory(dir?: string): Promise<{ ingested: number; chunks: number }>;
 		retrieve(query: string, signal?: AbortSignal): Promise<VectorHit[]>;
@@ -280,10 +282,26 @@ export interface TraceStore extends TraceReader {
 }
 export interface MemoryEntry { role: 'user' | 'assistant'; content: string }
 export interface MemoryScope { userId: string; agent: string }
-export interface ThreadCheckpoint { threadId: string; messages: MemoryEntry[]; updatedAt: number }
+export interface ThreadCursor { threadId: string; updatedAt: number }
+export interface ThreadCheckpoint extends ThreadCursor {
+	messages: MemoryEntry[];
+	/** T10 旧文件没有版本。保存下一轮时由框架分配。 */
+	revision?: string;
+}
+export interface ThreadView extends ThreadCheckpoint { revision: string }
+export interface ThreadSummary extends ThreadCursor { revision: string; preview: string; messageCount: number }
+export interface ThreadPage { items: ThreadSummary[]; next?: ThreadCursor; canDelete: boolean }
+export interface ThreadQuery { limit: number; before?: ThreadCursor }
+export interface ThreadDirectory {
+	list(scope: MemoryScope, query?: Partial<ThreadQuery>, signal?: AbortSignal): Promise<ThreadPage>;
+	get(scope: MemoryScope, threadId: string, signal?: AbortSignal): Promise<ThreadView>;
+	delete(scope: MemoryScope, threadId: string, revision: string, signal?: AbortSignal): Promise<void>;
+}
 export interface MemoryStore {
 	save(scope: MemoryScope, checkpoint: ThreadCheckpoint): Promise<void>;
 	load(scope: MemoryScope, threadId: string): Promise<ThreadCheckpoint | undefined>;
+	/** 按 updatedAt、threadId 降序，排除游标本身。框架会多要一条来判断下一页。 */
+	list?(scope: MemoryScope, query: ThreadQuery, signal?: AbortSignal): Promise<ThreadCheckpoint[]>;
 	delete?(scope: MemoryScope, threadId: string): Promise<void>;
 }
 export type AgentStreamEvent =
