@@ -26,3 +26,4 @@
 - [L10 · 用数组复现两个成功回复丢掉一轮](../../../agent-demo/lessons/L10.md)
 - [T15 · 队列、取消与运行边界](lessons/T15.md)
 - [T16 · 文件分页、窗口和版本保护](lessons/T16.md)
+- [T17 · 路由、签名、身份和明确续问](lessons/T17.md) · [业务 HTTP 实验](../../../elpis-demo/docs/T17.md)

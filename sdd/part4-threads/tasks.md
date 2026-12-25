@@ -33,3 +33,9 @@
 [T16 教材](lessons/T16.md) 对应 `app.ai.threads`、文件驱动与记忆窗口。加入 6 项测试，覆盖相同时间游标、旧文件重读不改写、奇数窗口、字段投影、软链接、分区、版本改变、取消与旧驱动。首次预览断言失败，检查输入后发现测试样本误用了字面反斜线与 n，修正后通过。
 
 框架 typecheck、lint、67 项及业务 typecheck、14 项通过。`node sdd/one-day/agent-lab.mjs all` 与 `node sdd/one-day/lab.mjs` 通过。T15 的框架版本为 `8bd0d4c`。
+
+### 2026-12-26 · T17
+
+[T17](lessons/T17.md) 与 [demo 实验](../../../elpis-demo/docs/T17.md) `769cd68`。框架 typecheck、lint、70 项通过，业务 typecheck、16 项通过。新增的两项 HTTP 测试单独连跑五次。注册的两个身份与两个助手隔离，跨分区查删得 40404。删后强制续问仅一条 SSE error，模型和 Trace 次数未增加，原来的 Trace 仍可读。
+
+并发测试避免直接等待排队请求的响应头。先观察 runner 收到 B，再放行 A。第二组模型输入为 A、答A、B，落盘四条消息。原来的通用错误提示会把存储异常解释成模型故障，改为操作会话时的专用提示并验证原始路径未回显。T16 版本为 `d4fc6d7`。

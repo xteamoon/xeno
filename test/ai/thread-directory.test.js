@@ -173,4 +173,24 @@ describe('会话目录', () => {
 		await assert.rejects(threads.delete(scope, 'wrong', 'abc'), /会话记录异常/);
 		assert.ok((await threads.get(scope, 'id')).revision);
 	});
+
+	it('只续问在队首查存在性，前一位删除后不会重新创建，普通指定 ID 仍允许创建', async () => {
+		const { threads, queue, memory } = setup(store);
+		await memory.save(scope, row('id'));
+		const { revision } = await threads.get(scope, 'id');
+		const leave = Promise.withResolvers();
+		const active = queue.run(scope, 'id', () => leave.promise);
+		const remove = threads.delete(scope, 'id', revision);
+		let calls = 0;
+		const run = threads.schedule({ run: async () => { calls++; return 'ok'; } });
+		const hooks = { userId: scope.userId, threadId: 'id' };
+		const missing = assert.rejects(run('one', 'later', { ...hooks, resume: true }), { code: 40404 });
+		leave.resolve();
+		await Promise.all([active, remove, missing]);
+		await assert.rejects(run('one', 'bad', { userId: 'A', resume: true }), { code: 442 });
+		assert.equal(calls, 0);
+		assert.equal(await run('one', 'new', hooks), 'ok');
+		assert.equal(calls, 1);
+		assert.equal(queue.size, 0);
+	});
 });

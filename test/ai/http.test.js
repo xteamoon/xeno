@@ -47,6 +47,50 @@ function events(response) {
 }
 
 describe('对话 HTTP 与 SSE', () => {
+	it('会话管理复用签名、身份和静态校验，禁止注入身份或文件路径', async () => {
+		const { app, post } = setup();
+		const agent = 'one';
+		const threadId = 'ok';
+		const revision = 'v1';
+		const list = '/api/ai/thread/list';
+		const get = '/api/ai/thread/get';
+		const remove = '/api/ai/thread/delete';
+		for (const [route, payload] of [[list, { agent }], [get, { agent, threadId }], [remove, { agent, threadId, revision }]]) {
+			assert.equal((await post(route, false).send(payload)).body.code, 445);
+			assert.equal((await post(route, true, false).send(payload)).body.code, 50000);
+			for (const extra of [{ userId: 'A' }, { path: '/' }, { agent: '  ' }, { model: 'x' }]) {
+				assert.equal((await post(route).send({ ...payload, ...extra })).body.code, 442);
+			}
+		}
+		for (const [route, fields] of [
+			[list, { limit: 0 }], [list, { limit: 21 }], [list, { before: { threadId } }],
+			[list, { before: { threadId, updatedAt: 5, path: '/' } }],
+			[get, {}], [get, { threadId: '../x' }], [remove, { threadId }], [remove, { threadId, revision: '../x' }]
+		]) assert.equal((await post(route).send({ agent, ...fields })).body.code, 442);
+		for (const route of ['/api/ai/agent/run', '/api/ai/agent/run/stream']) {
+			for (const fields of [{ resume: true }, { threadId, resume: 'true' }]) {
+				const response = await post(route).send({ agent, input: 'hello', ...fields });
+				assert.equal(response.type, 'application/json');
+				assert.equal(response.body.code, 442);
+			}
+		}
+		assert.equal((await post(list).send({ agent })).body.code, 40402);
+		await app.ai.close();
+	});
+
+	it('存储能力和异常通过业务响应返回，不暴露原始路径与凭据', async () => {
+		const { app, post, logs } = setup();
+		await app.ai.ready;
+		app.ai.agents.get = name => ({ name, skills: [], tools: [] });
+		app.ai.threads.list = async () => { throw new Error('/private/fixture token=fake-value'); };
+		const answer = await post('/api/ai/thread/list').send({ agent: 'one' });
+		assert.equal(answer.body.code, 50000);
+		assert.match(answer.body.message, /会话/);
+		assert.equal(answer.headers['cache-control'], 'no-store');
+		assert.doesNotMatch(JSON.stringify([answer.body, logs]), /private|fake-value/);
+		await app.ai.close();
+	});
+
 	it('同一会话队满时 JSON 和 SSE 都保留 42901，拒绝请求不产生额外 Trace', async () => {
 		const { app, post } = setup(undefined, {
 			runtime: { maxPendingPerThread: 0 }, guardrail: { blockedKeywords: ['blocked'] }

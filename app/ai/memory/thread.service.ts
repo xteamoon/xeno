@@ -18,6 +18,7 @@ export class ThreadService implements ThreadDirectory {
 
 	private scope(userId: string, agent: string): MemoryScope {
 		if (typeof userId !== 'string' || !userId.trim()) throw new AiError('请重新登录');
+		if (typeof agent !== 'string' || !agent.trim()) throw new AiError('请填写 agent', 442);
 		if (!this.agents.get(agent)) throw new AiError('agent not found: ' + agent, 40402);
 		return { userId, agent };
 	}
@@ -36,11 +37,7 @@ export class ThreadService implements ThreadDirectory {
 	async get({ userId, agent }: MemoryScope, threadId: string, signal?: AbortSignal) {
 		const scope = this.scope(userId, agent);
 		assertId(threadId);
-		return this.queue.run(scope, threadId, async () => {
-			const saved = await this.memory.find(scope, threadId);
-			if (!saved) throw new AiError('未找到这段会话', 40404);
-			return saved;
-		}, signal);
+		return this.queue.run(scope, threadId, () => this.memory.requireExisting(scope, threadId), signal);
 	}
 
 	async delete({ userId, agent }: MemoryScope, threadId: string, revision: string, signal?: AbortSignal) {
@@ -53,10 +50,18 @@ export class ThreadService implements ThreadDirectory {
 	/** 同时包住读取、推理、保存和 Trace 收尾。委派不访问根会话。 */
 	schedule(runner: AgentRunner): AgentRunner['run'] {
 		return async (agent, input, hooks) => {
+			if (hooks.resume && (!hooks.threadId || hooks.parentRunId || hooks.depth)) {
+				throw new AiError('续问需要根会话的 threadId', 442);
+			}
 			if (hooks.parentRunId || hooks.depth) return runner.run(agent, input, hooks);
 			const scope = this.scope(hooks.userId, agent);
 			const options = { ...hooks, threadId: ensureThread(hooks.threadId) };
-			return this.queue.run(scope, options.threadId, () => runner.run(agent, input, options), options.signal);
+			return this.queue.run(scope, options.threadId, async () => {
+				// 排队时前一位可能已删除会话。此处已持有执行权，不能再调用会排队的 get。
+				if (options.resume) await this.memory.requireExisting(scope, options.threadId);
+				options.signal?.throwIfAborted();
+				return runner.run(agent, input, options);
+			}, options.signal);
 		};
 	}
 }

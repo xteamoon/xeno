@@ -33,11 +33,17 @@ export class Checkpoint {
 		return { threadId, updatedAt, revision, messages };
 	}
 
-	async find(scope: MemoryScope, threadId: string): Promise<ThreadView | undefined> {
+	private async find(scope: MemoryScope, threadId: string): Promise<ThreadView | undefined> {
 		const saved = await this.storage().load(scope, threadId);
 		if (saved === undefined) return;
 		if (saved?.threadId !== threadId) throw new AiError('会话记录异常');
 		return this.view(saved);
+	}
+
+	async requireExisting(scope: MemoryScope, threadId: string): Promise<ThreadView> {
+		const saved = await this.find(scope, threadId);
+		if (!saved) throw new AiError('未找到这段会话', 40404);
+		return saved;
 	}
 
 	async load(scope: MemoryScope, threadId: string): Promise<ThreadCheckpoint> {
@@ -67,8 +73,7 @@ export class Checkpoint {
 	async delete(scope: MemoryScope, threadId: string, revision: string, signal?: AbortSignal) {
 		const store = this.storage();
 		if (!store.delete) throw new AiError('当前存储不支持删除会话', 50101);
-		const saved = await this.find(scope, threadId);
-		if (!saved) throw new AiError('未找到这段会话', 40404);
+		const saved = await this.requireExisting(scope, threadId);
 		if (saved.revision !== revision) throw new AiError('会话已更新，请刷新后再确认删除', 40901);
 		signal?.throwIfAborted();
 		await store.delete(scope, threadId);

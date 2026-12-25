@@ -1,6 +1,6 @@
 import type { Context } from 'koa';
 import { AiError } from '../ai/errors.ts';
-import type { AgentInfo, ToolInfo } from '../../types/ai.d.ts';
+import type { AgentInfo, RunHooks, ThreadQuery, ToolInfo } from '../../types/ai.d.ts';
 import type { RouterContext } from 'koa-router';
 import { validateInput } from '../ai/skill/validate-input.ts';
 import { publicSkillError, sanitize } from '../ai/sanitize.ts';
@@ -11,10 +11,10 @@ import { openSse, responseSignal } from '../ai/http/sse.ts';
 import { LlmConfigError, resolveLlmConfig } from '../ai/llm/internal/load-llm-config.ts';
 import { LlmResponseError } from '../ai/llm/providers/openai-compatible.ts';
 
-function safeMessage(error: unknown): string {
+function safeMessage(error: unknown, fallback = '模型服务暂时不可用，请稍后重试'): string {
 	if (error instanceof AiError) return error.message;
 	if (error instanceof LlmConfigError || error instanceof LlmResponseError) return error.message;
-	return '模型服务暂时不可用，请稍后重试';
+	return fallback;
 }
 
 async function writeChat(stream: ReturnType<typeof openSse>, chunks: AsyncIterable<LlmStreamChunk>, model: string) {
@@ -35,21 +35,22 @@ async function writeChat(stream: ReturnType<typeof openSse>, chunks: AsyncIterab
 }
 
 export default (app: XenoApp) => class AiController extends baseControllerFactory(app) {
-	private async authorized(ctx: Context, handle: () => Promise<void>, manage = false): Promise<void> {
+	private async authorized(ctx: Context, handle: () => Promise<void>, options: { manage?: boolean; fallback?: string } = {}): Promise<void> {
 		const { aiUserId, aiCanManage } = ctx.state;
 		if (typeof aiUserId !== 'string' || !aiUserId.trim()) return this.fail(ctx, '请重新登录', 50000);
-		if (manage && aiCanManage !== true) return this.fail(ctx, '没有操作权限', 40301);
+		if (options.manage && aiCanManage !== true) return this.fail(ctx, '没有操作权限', 40301);
 		try {
 			await app.ai.ready;
 			await handle();
 		} catch (error) {
-			this.fail(ctx, safeMessage(error), error instanceof AiError ? error.code : 50000);
+			this.fail(ctx, safeMessage(error, options.fallback), error instanceof AiError ? error.code : 50000);
 		}
 	}
 
 	run(ctx: Context, streaming = false): Promise<void> {
 		return this.authorized(ctx, async () => {
-			const { agent, input, threadId } = (ctx.request.body ?? {}) as { agent: string; input: string; threadId?: string };
+			const { agent, input, threadId, resume } = (ctx.request.body ?? {}) as
+				{ agent: string; input: string } & Pick<RunHooks, 'threadId' | 'resume'>;
 			if (typeof agent !== 'string' || !agent.trim() || typeof input !== 'string' || !input.trim()) {
 				throw new AiError('请填写 agent 和 input', 442);
 			}
@@ -58,12 +59,12 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 			if (signal.aborted) return;
 			const userId = ctx.state.aiUserId;
 			if (!streaming) {
-				this.success(ctx, await app.ai.orchestrator.run(agent, input, { userId, signal, threadId }));
+				this.success(ctx, await app.ai.orchestrator.run(agent, input, { userId, signal, threadId, resume }));
 				return;
 			}
 			const stream = openSse(ctx, signal);
 			void app.ai.orchestrator.run(agent, input, {
-				userId, signal, threadId,
+				userId, signal, threadId, resume,
 				onStep: step => stream.send('step', step),
 				onDelta: text => stream.send('delta', { text })
 			}).then(data => stream.send('done', { success: true, data, metadata: {} }))
@@ -74,11 +75,28 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 		});
 	}
 
+	thread(ctx: Context, action: 'list' | 'get' | 'delete'): Promise<void> {
+		ctx.set('Cache-Control', 'no-store');
+		return this.authorized(ctx, async () => {
+			const { agent, threadId, revision, limit, before } = (ctx.request.body ?? {}) as
+				{ agent: string; threadId?: string; revision?: string } & Partial<ThreadQuery>;
+			const scope = { userId: ctx.state.aiUserId, agent };
+			const signal = responseSignal(ctx);
+			const { threads } = app.ai;
+			if (action === 'list') return this.success(ctx, await threads.list(scope, { limit, before }, signal));
+			if (!threadId) throw new AiError('请填写 threadId', 442);
+			if (action === 'get') return this.success(ctx, await threads.get(scope, threadId, signal));
+			if (!revision) throw new AiError('请填写 revision', 442);
+			await threads.delete(scope, threadId, revision, signal);
+			this.success(ctx, { threadId, deleted: true });
+		}, { fallback: '暂时无法操作会话，请稍后重试' });
+	}
+
 	ingest(ctx: Context): Promise<void> {
 		return this.authorized(ctx, async () => {
 			const { path } = (ctx.request.body ?? {}) as { path?: string };
 			this.success(ctx, await app.ai.rag.ingestFromDirectory(path));
-		}, true);
+		}, { manage: true });
 	}
 
 	trace(ctx: RouterContext): Promise<void> {
@@ -123,7 +141,7 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 			} catch (error) {
 				this.fail(ctx, publicSkillError(error), 50000);
 			}
-		}, true);
+		}, { manage: true });
 	}
 
 	chat(ctx: Context, stream = false): Promise<void> {

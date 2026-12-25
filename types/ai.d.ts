@@ -247,6 +247,8 @@ export interface Step {
 
 export interface RunHooks {
 	threadId?: string;
+	/** 明确只续问已有会话。省略时保留按指定 ID 新建的行为。 */
+	resume?: boolean;
 	userId: string;
 	onStep?(step: Step): void | Promise<void>;
 	onDelta?(text: string): void | Promise<void>;
