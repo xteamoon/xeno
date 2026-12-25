@@ -56,12 +56,13 @@ export class ThreadService implements ThreadDirectory {
 			if (hooks.parentRunId || hooks.depth) return runner.run(agent, input, hooks);
 			const scope = this.scope(hooks.userId, agent);
 			const options = { ...hooks, threadId: ensureThread(hooks.threadId) };
-			return this.queue.run(scope, options.threadId, async () => {
-				// 排队时前一位可能已删除会话。此处已持有执行权，不能再调用会排队的 get。
-				if (options.resume) await this.memory.requireExisting(scope, options.threadId);
+			const start = () => {
 				options.signal?.throwIfAborted();
 				return runner.run(agent, input, options);
-			}, options.signal);
+			};
+			// 排队时前一位可能已删除会话。只在队首预读，不再调用会排队的 get。
+			const work = options.resume ? () => this.memory.withExisting(scope, options.threadId, start) : start;
+			return this.queue.run(scope, options.threadId, work, options.signal);
 		};
 	}
 }

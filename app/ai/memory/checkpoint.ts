@@ -1,9 +1,14 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import type { MemoryScope, MemoryStore, ThreadCheckpoint, ThreadPage, ThreadQuery, ThreadView } from '../../../types/ai.d.ts';
 import { AiError } from '../errors.ts';
 import { cleanText } from '../sanitize.ts';
 import { isId } from '../store/internal/files.ts';
 import { truncate } from './thread.ts';
+
+// 同一进程可能有多个应用和并发运行。只在当前异步调用链交接一次，不按用户常驻缓存正文。
+type ResumeContext = { pending?: MemoryScope & { owner: Checkpoint; saved: ThreadView } };
+const resume = new AsyncLocalStorage<ResumeContext>();
 
 export class Checkpoint {
 	private readonly resolve: () => MemoryStore;
@@ -46,7 +51,24 @@ export class Checkpoint {
 		return saved;
 	}
 
+	/** 队首先确认存在，再进入原有生命周期。拦截、异常或取消也必须释放尚未消费的窗口。 */
+	async withExisting<T>(scope: MemoryScope, threadId: string, run: () => Promise<T>): Promise<T> {
+		const state: ResumeContext = { pending: { ...scope, owner: this, saved: await this.requireExisting(scope, threadId) } };
+		try {
+			return await resume.run(state, run);
+		} finally {
+			state.pending = undefined;
+		}
+	}
+
 	async load(scope: MemoryScope, threadId: string): Promise<ThreadCheckpoint> {
+		const state = resume.getStore();
+		const pending = state?.pending;
+		if (state && pending?.owner === this && pending.userId === scope.userId && pending.agent === scope.agent
+			&& pending.saved.threadId === threadId) {
+			state.pending = undefined;
+			return pending.saved;
+		}
 		return (await this.find(scope, threadId)) ?? { threadId, updatedAt: 0, messages: [] };
 	}
 
