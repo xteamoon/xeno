@@ -36,9 +36,9 @@ export class FileMemoryStore implements MemoryStore {
 		return file;
 	}
 
-	private async read(file: string, threadId: string) {
+	private async read(file: string, threadId: string, signal?: AbortSignal) {
 		// 目录枚举和打开文件之间，不能跟随后来换入的链接。
-		const saved = await readJson<ThreadCheckpoint>(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+		const saved = await readJson<ThreadCheckpoint>(file, constants.O_RDONLY | constants.O_NOFOLLOW, signal);
 		if (saved === undefined) return;
 		if (saved?.threadId !== threadId || !Number.isSafeInteger(saved.updatedAt) || saved.updatedAt < 0) {
 			throw new AiError('会话记录异常');
@@ -76,7 +76,7 @@ export class FileMemoryStore implements MemoryStore {
 		}
 		const batch: string[] = [];
 		const flush = async () => {
-			const rows = await Promise.all(batch.map(id => this.read(path.join(dir, id + '.json'), id)));
+			const rows = await Promise.all(batch.map(id => this.read(path.join(dir, id + '.json'), id, signal)));
 			batch.length = 0;
 			signal?.throwIfAborted();
 			// 目录枚举和打开文件之间另一请求可能刚好删除该文件。
@@ -98,7 +98,7 @@ export class FileMemoryStore implements MemoryStore {
 		for (let i = 0; i < keys.length; i += BATCH_SIZE) {
 			const batch = keys.slice(i, i + BATCH_SIZE);
 			const rows = await Promise.all(batch.map(async ({ threadId }) =>
-				this.read(await this.file(dir, threadId), threadId)));
+				this.read(await this.file(dir, threadId), threadId, signal)));
 			signal?.throwIfAborted();
 			for (const [j, row] of rows.entries()) {
 				if (!row || row.updatedAt !== batch[j].updatedAt) {

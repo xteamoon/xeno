@@ -1,8 +1,8 @@
 import type { ThreadCursor, ThreadQuery } from '../../../../types/ai.d.ts';
+import { SharedLoad } from './shared-load.ts';
 
 type Scan = (add: (row: ThreadCursor) => void, signal: AbortSignal) => Promise<void>;
 type Index = { keys: ThreadCursor[]; complete: boolean };
-type Flight = { controller: AbortController; result: Promise<Index>; waiters: number };
 
 export function newestFirst(a: ThreadCursor, b: ThreadCursor) {
 	if (a.updatedAt !== b.updatedAt) return b.updatedAt - a.updatedAt;
@@ -31,7 +31,7 @@ export function keepNewest<T extends ThreadCursor>(rows: T[], row: T, limit: num
 /** 文件驱动私有的有界排序键。每次取页仍从文件读取正文和版本。 */
 export class ThreadIndex {
 	private readonly ready = new Map<string, Index>();
-	private readonly loading = new Map<string, Flight>();
+	private readonly loading = new SharedLoad<Index>();
 	private readonly maxPartitions: number;
 	private readonly maxKeys: number;
 
@@ -47,8 +47,14 @@ export class ThreadIndex {
 			this.ready.delete(dir);
 			this.ready.set(dir, index);
 		} else {
-			const flight = this.loading.get(dir) ?? this.start(dir, scan);
-			index = await this.join(dir, flight, signal);
+			index = await this.loading.run(dir, async shared => {
+				const source: Index = { keys: [], complete: true };
+				await scan(row => this.add(source, row), shared);
+				return source;
+			}, value => {
+				this.ready.set(dir, value);
+				if (this.ready.size > this.maxPartitions) this.ready.delete(this.ready.keys().next().value!);
+			}, signal);
 			signal?.throwIfAborted();
 		}
 		const from = before ? after(index.keys, before) : 0;
@@ -59,7 +65,7 @@ export class ThreadIndex {
 
 	/** 只在文件原子替换或删除成功后更新。旧扫描可以完成，但无权再发布结果。 */
 	changed(dir: string, threadId: string, updatedAt?: number) {
-		this.loading.delete(dir);
+		this.loading.forget(dir);
 		const index = this.ready.get(dir);
 		if (!index) return;
 		const { keys } = index;
@@ -83,50 +89,5 @@ export class ThreadIndex {
 	private add(index: Index, { threadId, updatedAt }: ThreadCursor) {
 		if (index.keys.length === this.maxKeys) index.complete = false;
 		keepNewest(index.keys, { threadId, updatedAt }, this.maxKeys);
-	}
-
-	private start(dir: string, scan: Scan): Flight {
-		const controller = new AbortController();
-		const { signal } = controller;
-		// 先把任务放进 Map。即使扫描同步抛错，也会经过同一条清理路径。
-		const result = Promise.resolve().then(async () => {
-			const index: Index = { keys: [], complete: true };
-			try {
-				signal.throwIfAborted();
-				await scan(row => this.add(index, row), signal);
-				signal.throwIfAborted();
-				if (this.loading.get(dir) === flight) {
-					this.ready.set(dir, index);
-					if (this.ready.size > this.maxPartitions) this.ready.delete(this.ready.keys().next().value!);
-				}
-				return index;
-			} finally {
-				if (this.loading.get(dir) === flight) this.loading.delete(dir);
-			}
-		});
-		const flight = { controller, result, waiters: 0 };
-		this.loading.set(dir, flight);
-		return flight;
-	}
-
-	private async join(dir: string, flight: Flight, signal?: AbortSignal): Promise<Index> {
-		flight.waiters++;
-		if (!signal) return flight.result;
-		let cancel: () => void;
-		try {
-			return await new Promise<Index>((resolve, reject) => {
-				cancel = () => {
-					if (--flight.waiters === 0) {
-						if (this.loading.get(dir) === flight) this.loading.delete(dir);
-						flight.controller.abort();
-					}
-					reject(signal.reason);
-				};
-				signal.addEventListener('abort', cancel, { once: true });
-				flight.result.then(resolve, reject);
-			});
-		} finally {
-			signal.removeEventListener('abort', cancel!);
-		}
 	}
 }

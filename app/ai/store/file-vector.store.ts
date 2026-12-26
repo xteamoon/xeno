@@ -1,6 +1,7 @@
 import path from 'node:path';
 import type { VectorRecord, VectorStore } from '../../../types/ai.d.ts';
 import { readJson, replaceJson } from './internal/files.ts';
+import { SharedLoad } from './internal/shared-load.ts';
 import { AiError } from '../errors.ts';
 
 function cosine(a: number[], b: number[]) {
@@ -11,21 +12,24 @@ function cosine(a: number[], b: number[]) {
 
 export class FileVectorStore implements VectorStore {
 	private readonly file: string;
+	private readonly loading = new SharedLoad<VectorRecord[]>();
 	private records?: VectorRecord[];
 	constructor(root: string) { this.file = path.join(root, 'index.json'); }
 
 	async replaceAll(records: VectorRecord[]) {
 		if (!records.length) throw new AiError('不能写入空索引');
 		await replaceJson(this.file, records);
+		this.loading.forget(this.file);
 		this.records = records;
 	}
 
-	async query(embedding: number[], topK: number) {
-		if (!this.records) {
-			const initial = await readJson<VectorRecord[]>(this.file);
-			this.records ??= initial ?? [];
-		}
-		return this.records.map(({ embedding: vector, ...record }) => ({ ...record, score: cosine(embedding, vector) }))
+	async query(embedding: number[], topK: number, signal?: AbortSignal) {
+		signal?.throwIfAborted();
+		const records = this.records ?? await this.loading.run(this.file,
+			async shared => (await readJson<VectorRecord[]>(this.file, undefined, shared)) ?? [],
+			value => { this.records = value; }, signal);
+		signal?.throwIfAborted();
+		return records.map(({ embedding: vector, ...record }) => ({ ...record, score: cosine(embedding, vector) }))
 			.sort((a, b) => b.score - a.score).slice(0, topK);
 	}
 }

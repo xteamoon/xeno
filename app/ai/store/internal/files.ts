@@ -16,9 +16,9 @@ export function partition(...keys: string[]): string {
 	return createHash('sha256').update(JSON.stringify(keys)).digest('hex');
 }
 
-export async function readJson<T>(file: string, flag?: number): Promise<T | undefined> {
+export async function readJson<T>(file: string, flag?: number, signal?: AbortSignal): Promise<T | undefined> {
 	try {
-		return JSON.parse(await readFile(file, { encoding: 'utf8', flag })) as T;
+		return JSON.parse(await readFile(file, { encoding: 'utf8', flag, signal })) as T;
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
 		throw error;
