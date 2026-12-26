@@ -22,7 +22,7 @@
 | `agent/` | 扫描 Agent 声明 | T4 |
 | `runtime/` | 实现计划、执行、观察循环，T12 起保留作对照 | T5 |
 | `trace/` | 按 runId 记录步骤，供事后回放 | T5 |
-| `store/` | 解析存储配置，提供轨迹、向量和记忆的文件实现 | T5、T9、T10 |
+| `store/` | 解析存储配置，提供轨迹、向量和记忆的文件实现，管理文件读取与索引版本 | T5、T9、T10、T23、T27–T29 |
 | `mcp/` | 连接 stdio 或 HTTP 服务，将远端能力适配为工具 | T8 |
 | `embedding/` | 将文本转成向量 | T9 |
 | `rag/` | 切分文档、建立索引、检索片段 | T9 |
@@ -135,7 +135,7 @@ sequenceDiagram
 | [embedding/embedding.gateway.ts](embedding/embedding.gateway.ts) | 分批、单次重试、校验向量形状 | 失败后索引是否已写入 |
 | [rag/internal/load-rag-config.ts](rag/internal/load-rag-config.ts) | 合并窗口参数和工具说明，检查语料真实路径 | 软链指到目录外会发生什么 |
 | [rag/chunker.ts](rag/chunker.ts) | 按码点重叠切分，允许业务替换实现 | 最后一片如何避免重复 |
-| [rag/retriever.ts](rag/retriever.ts) | 枚举文档、构建完整索引，按问题向量取近邻 | docId 何时生成，检索何时访问模型 |
+| [rag/retriever.ts](rag/retriever.ts) | 枚举文档、构建完整索引，按问题向量检索并传递取消信号 | docId 何时生成，向量化和查询分别在何处停止 |
 
 ### 文件、记忆与评测
 
@@ -143,10 +143,13 @@ sequenceDiagram
 | --- | --- | --- |
 | [store/internal/load-store-config.ts](store/internal/load-store-config.ts) | 首次使用时解析文件路径或自定义实现 | 旧项目为何可以没有 ai |
 | [store/internal/files.ts](store/internal/files.ts) | ID 检查、分区摘要、临时文件与原子替换 | 哪一步后才能让读者看到新版本 |
-| [store/internal/thread-index.ts](store/internal/thread-index.ts) | 合并冷扫描，有界保存会话排序键，二分定位游标 | 写入、取消或超限后谁可以发布扫描结果 |
+| [store/internal/shared-load.ts](store/internal/shared-load.ts) | 合并同键读取，独立取消等待者，检查发布资格 | 最后一个人退出或写入新版本后，旧读取会怎样 |
+| [store/internal/thread-index.ts](store/internal/thread-index.ts) | 有界保存会话排序键，二分定位游标 | 写入、取消或超限后谁可以发布扫描结果 |
+| [store/internal/vector-index.ts](store/internal/vector-index.ts) | 保存同一版记录和长度，分批逐条计算余弦，复制命中 | 大查询在哪批响应停止，文档长度何时可以复用 |
+| [store/internal/top-k.ts](store/internal/top-k.ts) | 用最小堆维护前 K 名，最后只排序入选者 | 同分时为什么要看原始序号 |
 | [store/file-trace.store.ts](store/file-trace.store.ts) | 在用户分区保存每次运行 | 其他用户持有 runId 为何仍读不到 |
 | [store/file-memory.store.ts](store/file-memory.store.ts) | 在用户与助手分区读写、翻页和删除 | 同一毫秒的两条记录如何排序 |
-| [store/file-vector.store.ts](store/file-vector.store.ts) | 懒加载索引、余弦排序、替换后更新缓存 | 旧缓存何时失效 |
+| [store/file-vector.store.ts](store/file-vector.store.ts) | 首次读取共享，按调用顺序替换，提交后切换快照 | 覆盖写入失败后能否继续用旧版回答 |
 | [memory/internal/load-memory-config.ts](memory/internal/load-memory-config.ts) | 归一化消息窗口、等候人数和超时 | 允许零位等待者会如何处理第二问 |
 | [memory/thread.ts](memory/thread.ts) | 确定会话 ID，追加问答并裁剪 | 两条消息能存几轮 |
 | [memory/checkpoint.ts](memory/checkpoint.ts) | 投影安全字段、裁剪消息、交接一次续问窗口、生成预览与比较版本 | 拦截或异常时谁清空未消费的窗口 |
@@ -165,3 +168,7 @@ sequenceDiagram
 ## Part5 · 沿数据的寿命找优化点
 
 [路由加载](../../xeno-core/loader/router-schema.ts)与[工具注册](tool/tool.registry.ts)通过[校验器工具](../../xeno-core/utils/schema-validator.ts)复用长期稳定的规则。[中间件](../middleware/api-params-verify.ts)每次仍要核对输入。续问历史只在单次运行内交接，查询索引只保存排序键，文本增量可以立刻写到页面。运行 [9 个工作量检查](../../sdd/part5-performance/check.mjs)，再按[对照结果](../../sdd/part5-performance/walkthrough.md)逐层解释这些差别。
+
+## Part6 · 一次检索要算多少次
+
+从[内置工具](tool/builtin/retrieve.tool.ts)进入[检索器](rag/retriever.ts)，跟到[文件驱动](store/file-vector.store.ts)。两个问题可以共用同一版文档和长度。各自的问题向量、候选、结果和停止信号互相独立。用[取消实验](../../test/ai/retrieve-cancel.test.js)观察一批扫描结束后的调度，再跑[五个工作量检查](../../sdd/part6-retrieval/check.mjs)，对照[完整排序与前 K 名](../../sdd/part6-retrieval/walkthrough.md)的正确性和读写成本。

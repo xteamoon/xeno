@@ -477,14 +477,14 @@ flowchart LR
   D --> I["索引 index.json"]
   Q["用户问题"] --> T["模型请求 retrieve"]
   T --> E["问题向量"]
-  E --> R["余弦相似度排序"]
+  E --> R["逐条计算余弦，保留前 K 名"]
   I --> R
   R --> O["topK 片段 → observe"]
 ```
 
 1. [路径检查](../../app/ai/rag/internal/load-rag-config.ts#L32) 用真实路径限制在 fixtures 根内。[Retriever](../../app/ai/rag/retriever.ts#L37) 递归读 md/txt。[WindowChunker](../../app/ai/rag/chunker.ts#L12) 按码点切，默认窗口 500，重叠 80，步长 420。若正文 950 个码点，起点为 0、420、840。
 2. [EmbeddingGateway](../../app/ai/embedding/embedding.gateway.ts#L10) 默认每批 10 条，每批最多尝试两次，校验数量、维度和有限数值。全部准备好才整批 `replaceAll`，空语料保留旧索引。
-3. [FileVectorStore](../../app/ai/store/file-vector.store.ts#L23) 首次按需加载，逐条计算余弦相似度，排序取前 K，默认 K 为 4。[retrieve 工具](../../app/ai/tool/builtin/retrieve.tool.ts#L10) 交回 `docId/text/score`。引用要求来自提示词，是否真的引用要额外断言。
+3. [FileVectorStore](../../app/ai/store/file-vector.store.ts#L30) 首次按需加载，[准备文档向量长度](../../app/ai/store/internal/vector-index.ts#L83)。查询时仍逐条计算余弦相似度，只排序[入选的前 K 条](../../app/ai/store/internal/top-k.ts#L17)，默认 K 为 4。[retrieve 工具](../../app/ai/tool/builtin/retrieve.tool.ts#L10) 交回 `docId/text/score`。引用要求来自提示词，是否真的引用要额外断言。
 4. [E · 测试向量](../../../elpis-demo/test/helpers/embedding.cjs#L3) 只表示几个词是否出现。输入 `XC-2048` 可以复现命中文档 [project-config-guide.md](../../../elpis-demo/data/fixtures/project-config-guide.md)。换 embedding 模型后要重建索引。本地实现适合读算法，小数据全量排序的成本随语料增长。
 
 ### MCP 把外部能力带进 ToolRegistry

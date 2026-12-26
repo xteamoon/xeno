@@ -376,11 +376,11 @@ flowchart TB
 
 **写路径**　跑 `rag` 时，测试先以 operator 调 `POST /api/ai/rag/ingest`。[Retriever](../../app/ai/rag/retriever.ts#L37) 在[限定目录](../../app/ai/rag/internal/load-rag-config.ts#L32)遍历 md 和 txt，[WindowChunker](../../app/ai/rag/chunker.ts#L12) 按 `Array.from(text)` 切 500 个字符，重叠 80，步长 420。这些数没有按模型 token 计量。[EmbeddingGateway](../../app/ai/embedding/embedding.gateway.ts#L10) 分批向量化、检查数量和维度，失败时最多再尝试一次。最后 `replaceAll` 替换索引，空语料会先报错。
 
-**读路径**　[retrieve.tool](../../app/ai/tool/builtin/retrieve.tool.ts#L5) 接受 query，将查询也向量化。[FileVectorStore.query](../../app/ai/store/file-vector.store.ts#L23) 读取缓存或文件，逐项计算余弦相似度，降序取前 K 个，工具只返回 docId、text、score。输出经同一个 observe 进入模型。这里没有给所有用户消息自动附加知识库。
+**读路径**　[retrieve.tool](../../app/ai/tool/builtin/retrieve.tool.ts#L5) 接受 query，交给[检索器](../../app/ai/rag/retriever.ts#L58)向量化并传递取消信号。[FileVectorStore.query](../../app/ai/store/file-vector.store.ts#L30) 选定一版索引，[分批计算余弦相似度](../../app/ai/store/internal/vector-index.ts#L103)，[只保留前 K 名](../../app/ai/store/internal/top-k.ts#L17)。工具只返回 docId、text、score。输出经同一个 observe 进入模型。这里没有给所有用户消息自动附加知识库。
 
 **亲算一次**　[离线向量器](../../../elpis-demo/test/helpers/embedding.cjs#L3) 只检查 `XC-2048`、`菜单`、`实验室` 是否出现。查询向量是 `[1,0,0]`，[规范文档](../../../elpis-demo/data/fixtures/project-config-guide.md#L3) 是 `[1,1,1]`，余弦分数为 `1 / √3 ≈ 0.577`。查看 `rag` 第二次请求中的 hits，另一个文档分数为 0 仍在列表里。默认 K 为 4，当前只有两个片段，代码没有最低相关度门槛。分数表示相似度，不能当作答案正确的概率。
 
-**排障顺序**　先确认 `tools` 有 retrieve，再查第一轮是否发起调用，接着看第二轮 tool 消息中的文档 ID 与原文，最后核对答案引用。若命中了规范仍答错，检查生成阶段。若文档本身就缺失，查入库、切片和索引。文件索引是共享的 `index.json`，不会自动按登录用户过滤，进程还会缓存 records。
+**排障顺序**　先确认 `tools` 有 retrieve，再查第一轮是否发起调用，接着看第二轮 tool 消息中的文档 ID 与原文，最后核对答案引用。若命中了规范仍答错，检查生成阶段。若文档本身就缺失，查入库、切片和索引。文件索引是共享的 `index.json`，不会自动按登录用户过滤，驱动实例会保留当前版本的记录和长度。
 
 ### MCP 负责发现和调用工具
 

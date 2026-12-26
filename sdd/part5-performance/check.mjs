@@ -1,11 +1,9 @@
 // 默认只查当前源码的工作量。--compare 按固定提交交替执行同机对照，不切换工作区分支。
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
-import { arch, cpus, platform, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { arch } from 'node:os';
+import { compareVersions, root } from '../internal/compare-versions.mjs';
 
-const root = resolve(import.meta.dirname, '../..');
 const script = 'sdd/part5-performance/bench.mjs';
 const revisions = {
 	before: '092b78bbdaf4548bb9f5126cf96bcb25fe2edd2e',
@@ -38,58 +36,13 @@ function run(dir, count, samples, baseline = false) {
 	return report;
 }
 
-function exportVersion(target, sha) {
-	mkdirSync(target);
-	const files = ['app/ai', 'app/middleware', 'app/router-schema', 'xeno-core', 'types', 'package.json', script];
-	const archive = execFileSync('git', ['archive', '--format=tar', sha, '--', ...files], { cwd: root, maxBuffer: 8 * 1024 ** 2 });
-	execFileSync('tar', ['-xf', '-', '-C', target], { input: archive });
-	symlinkSync(join(root, 'node_modules'), join(target, 'node_modules'), 'junction');
-}
-
-function median(values) {
-	const sorted = values.toSorted((a, b) => a - b);
-	const middle = Math.floor(sorted.length / 2);
-	return Number(((sorted[middle] + sorted[sorted.length - 1 - middle]) / 2).toFixed(4));
-}
-
-function compare() {
-	const temp = mkdtempSync(join(tmpdir(), 'xeno-compare-'));
-	try {
-		const dirs = { before: join(temp, 'before'), after: join(temp, 'after') };
-		for (const side of Object.keys(dirs)) exportVersion(dirs[side], revisions[side]);
-		assert.ok(readFileSync(join(dirs.before, script)).equals(readFileSync(join(dirs.after, script))), '两版必须使用同一份基准');
-		const setup = { revisions, node: process.version, platform: platform(), arch: arch(), cpu: cpus()[0]?.model, rounds: 4, samples: 21 };
-		if (!json) console.log(setup);
-		const measurements = [];
-		for (const count of [128, 1000]) {
-			const batches = { before: [], after: [] };
-			for (let round = 0; round < setup.rounds; round++) {
-				const order = round % 2 ? ['after', 'before'] : ['before', 'after'];
-				for (const side of order) {
-					if (!json) console.log('会话', count, '第', round + 1, '轮', side);
-					const { results } = run(dirs[side], count, setup.samples, side === 'before');
-					batches[side].push(results);
-				}
-			}
-			const summary = {};
-			for (const name of Object.keys(batches.before[0])) {
-				const stat = (side, key) => median(batches[side].map(r => r[name][key]));
-				summary[name] = {
-					beforeP50: stat('before', 'p50Ms'), afterP50: stat('after', 'p50Ms'),
-					beforeP95: stat('before', 'p95Ms'), afterP95: stat('after', 'p95Ms')
-				};
-			}
-			if (!json) console.table(summary);
-			measurements.push({ count, summary, batches });
-		}
-		return { setup, measurements };
-	} finally {
-		rmSync(temp, { recursive: true, force: true });
-	}
-}
-
 if (process.argv.includes('--compare')) {
-	const report = compare();
+	const report = compareVersions({
+		revisions, script, json, dependencies: true,
+		files: ['app/ai', 'app/middleware', 'app/router-schema', 'xeno-core', 'types', 'package.json'],
+		workloads: [{ count: 128 }, { count: 1000 }],
+		run: (dir, { count }, samples, baseline) => run(dir, count, samples, baseline)
+	});
 	if (json) console.log(JSON.stringify(report));
 } else {
 	const report = run(root, 128, 5);

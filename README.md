@@ -10,6 +10,8 @@
 
 学习[框架性能与架构](sdd/part5-performance/walkthrough.md)，先跑 `node sdd/part5-performance/check.mjs` 检查校验、续问、分页和流式输出的工作量，再加 `--compare` 从 Git 导出两版做同机对照。整个实验不请求外部模型。
 
+学习[知识库精确检索](sdd/part6-retrieval/walkthrough.md)，运行 `node sdd/part6-retrieval/check.mjs`。逐项对照完整排序，观察文件共享读取、向量长度预计算和只保留前 K 名的效果。加 `--compare` 可以分别测量写入和查询。
+
 ## 一个企业级全栈应用框架。
 
 包名：`xeno`。框架代码为 TypeScript（Node 原生类型剥离运行）；入口桥为根目录 `index.cjs`，公开 API 在 `xeno.ts`。业务项目仍可用 JavaScript，`require('xeno')` 写法不变。
