@@ -56,9 +56,14 @@ export class Retriever {
 	}
 
 	async retrieve(query: string, signal?: AbortSignal) {
+		signal?.throwIfAborted();
 		const { topK } = resolveRagOptions(this.app);
 		const store = this.store ??= this.factory();
 		const [vector] = await this.embedding.embed([query], signal);
-		return store.query(vector, topK);
+		signal?.throwIfAborted();
+		const hits = await store.query(vector, topK, signal);
+		// 自定义驱动可能忽略 signal。它结束时仍要守住本次请求的取消边界。
+		signal?.throwIfAborted();
+		return hits;
 	}
 }

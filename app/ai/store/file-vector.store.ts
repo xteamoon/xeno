@@ -2,7 +2,7 @@ import path from 'node:path';
 import type { VectorRecord, VectorStore } from '../../../types/ai.d.ts';
 import { readJson, replaceJson } from './internal/files.ts';
 import { SharedLoad } from './internal/shared-load.ts';
-import { VectorIndex } from './internal/vector-index.ts';
+import { copyRecords, VectorIndex } from './internal/vector-index.ts';
 import { AiError } from '../errors.ts';
 
 export class FileVectorStore implements VectorStore {
@@ -15,8 +15,9 @@ export class FileVectorStore implements VectorStore {
 	async replaceAll(records: VectorRecord[]) {
 		if (!records?.length) throw new AiError('不能写入空索引');
 		// 等待前一次写入之前就要取得独立快照，否则调用者仍能修改待写数据。
-		const next = new VectorIndex(records, 'input');
+		const snapshot = copyRecords(records);
 		const write = this.writing.then(async () => {
+			const next = await VectorIndex.prepare(snapshot);
 			await replaceJson(this.file, next.records);
 			this.loading.forget(this.file);
 			this.current = next;
@@ -33,9 +34,9 @@ export class FileVectorStore implements VectorStore {
 		const question = embedding.slice();
 		const index = this.current ?? await this.loading.run(this.file, async shared => {
 			const rows = await readJson<VectorRecord[]>(this.file, undefined, shared);
-			return new VectorIndex(rows === undefined ? [] : rows, 'file');
+			return VectorIndex.prepare(rows === undefined ? [] : rows, shared);
 		}, value => { this.current = value; }, signal);
 		signal?.throwIfAborted();
-		return index.query(question, topK);
+		return index.query(question, topK, signal);
 	}
 }

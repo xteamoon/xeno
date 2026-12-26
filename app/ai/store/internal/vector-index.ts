@@ -1,3 +1,4 @@
+import { setImmediate as yieldTurn } from 'node:timers/promises';
 import type { VectorHit, VectorRecord } from '../../../../types/ai.d.ts';
 import { AiError } from '../../errors.ts';
 import { TopK } from './top-k.ts';
@@ -32,7 +33,9 @@ function cosine(a: number[], b: number[], aLength: number, bLength: number) {
 	return normalized;
 }
 
-function copyRecord({ id, docId, text, embedding, meta }: VectorRecord): VectorRecord {
+function copyRecord(row: VectorRecord): VectorRecord {
+	if (!Array.isArray(row?.embedding)) throw new AiError('向量索引记录异常');
+	const { id, docId, text, embedding, meta } = row;
 	const copy: VectorRecord = { id, docId, text, embedding: embedding.slice() };
 	// 文件驱动的元数据以 JSON 为准，避免内存版和重启后读到不同的日期、可选字段。
 	if (meta !== undefined) {
@@ -48,37 +51,66 @@ function copyRecord({ id, docId, text, embedding, meta }: VectorRecord): VectorR
 	return copy;
 }
 
+export function copyRecords(records: VectorRecord[]) {
+	if (!Array.isArray(records)) throw new AiError('向量索引格式错误');
+	return records.map(copyRecord);
+}
+
+// 小索引直接完成。长扫描按记录条数和坐标数分批，让 I/O、定时器和停止请求能在批次之间运行。
+async function batches(count: number, width: number, visit: (start: number, end: number) => void, signal?: AbortSignal) {
+	const size = Math.max(1, Math.min(2048, Math.floor(131072 / Math.max(1, width))));
+	signal?.throwIfAborted();
+	for (let start = 0; start < count; start += size) {
+		if (start) {
+			await yieldTurn();
+			signal?.throwIfAborted();
+		}
+		visit(start, Math.min(count, start + size));
+	}
+}
+
 /** 记录与向量长度始终属于同一个索引版本。不改变磁盘上的 VectorRecord[] 格式。 */
 export class VectorIndex {
 	readonly records: VectorRecord[];
 	private readonly lengths: Float64Array;
 
-	constructor(records: VectorRecord[], source: 'file' | 'input') {
-		if (!Array.isArray(records)) throw new AiError('向量索引格式错误');
-		this.lengths = new Float64Array(records.length);
-		this.records = source === 'file' ? records : [];
-		for (let i = 0; i < records.length; i++) {
-			const row = records[i];
-			if (typeof row?.id !== 'string' || typeof row.docId !== 'string' || typeof row.text !== 'string'
-				|| (row.meta !== undefined && (!row.meta || typeof row.meta !== 'object' || Array.isArray(row.meta)))) {
-				throw new AiError('向量索引记录异常');
-			}
-			if (!Array.isArray(row.embedding)) throw new AiError('向量索引记录异常');
-			const owned = source === 'input' ? copyRecord(row) : row;
-			if (i && owned.embedding.length !== this.records[0].embedding.length) throw new AiError('向量维度不同，请重新灌库');
-			this.lengths[i] = lengthOf(owned.embedding);
-			if (source === 'input') this.records.push(owned);
-		}
+	private constructor(records: VectorRecord[], lengths: Float64Array) {
+		this.records = records;
+		this.lengths = lengths;
 	}
 
-	query(vector: number[], topK: number): VectorHit[] {
+	/** 仅接管文件解析结果或写入前取得的副本，在全部检查通过后才可发布。 */
+	static async prepare(records: VectorRecord[], signal?: AbortSignal) {
+		if (!Array.isArray(records)) throw new AiError('向量索引格式错误');
+		const lengths = new Float64Array(records.length);
+		const width = Array.isArray(records[0]?.embedding) ? records[0].embedding.length : 0;
+		await batches(records.length, width, (start, end) => {
+			for (let i = start; i < end; i++) {
+				const row = records[i];
+				if (typeof row?.id !== 'string' || typeof row.docId !== 'string' || typeof row.text !== 'string'
+					|| !Array.isArray(row.embedding)
+					|| (row.meta !== undefined && (!row.meta || typeof row.meta !== 'object' || Array.isArray(row.meta)))) {
+					throw new AiError('向量索引记录异常');
+				}
+				if (row.embedding.length !== width) throw new AiError('向量维度不同，请重新灌库');
+				lengths[i] = lengthOf(row.embedding);
+			}
+		}, signal);
+		signal?.throwIfAborted();
+		return new VectorIndex(records, lengths);
+	}
+
+	async query(vector: number[], topK: number, signal?: AbortSignal): Promise<VectorHit[]> {
 		const length = lengthOf(vector);
 		if (!this.records.length) return [];
 		if (this.records[0].embedding.length !== vector.length) throw new AiError('向量维度不同，请重新灌库');
 		const best = new TopK(topK);
-		for (let i = 0; i < this.records.length; i++) {
-			best.offer(i, cosine(vector, this.records[i].embedding, length, this.lengths[i]));
-		}
+		await batches(this.records.length, vector.length, (start, end) => {
+			for (let i = start; i < end; i++) {
+				best.offer(i, cosine(vector, this.records[i].embedding, length, this.lengths[i]));
+			}
+		}, signal);
+		signal?.throwIfAborted();
 		return best.finish().map(({ position, score }) => {
 			const { id, docId, text, meta } = this.records[position];
 			const hit: VectorHit = { id, docId, text, score };

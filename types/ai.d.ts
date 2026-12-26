@@ -218,7 +218,7 @@ export interface VectorRecord {
 export interface VectorHit extends Omit<VectorRecord, 'embedding'> { score: number }
 export interface VectorStore {
 	replaceAll(records: VectorRecord[]): Promise<void>;
-	query(embedding: number[], topK: number): Promise<VectorHit[]>;
+	query(embedding: number[], topK: number, signal?: AbortSignal): Promise<VectorHit[]>;
 }
 export interface Chunk { docId: string; index: number; text: string }
 export interface Chunker { chunk(text: string, meta: { docId: string }): Chunk[] }

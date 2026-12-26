@@ -75,6 +75,17 @@ describe('向量索引冷加载', () => {
 		assert.equal(reads, 2);
 	});
 
+	it('读取后在准备向量长度时全部取消，不发布未完成的索引，下次访问读取新文件', async () => {
+		await fs.writeFile(file, JSON.stringify(Array(5000).fill(records[0])));
+		const stop = new AbortController();
+		pause = () => { setImmediate(() => stop.abort(new Error('停止准备'))); };
+		await assert.rejects(store.query([1, 0], 1, stop.signal), /停止准备/);
+		pause = undefined;
+		await fs.writeFile(file, JSON.stringify([records[1]]));
+		assert.equal((await store.query([1, 0], 1))[0].id, 'b');
+		assert.equal(reads, 2);
+	});
+
 	it('写入成功后不再等待旧文件，迟到的读取不会覆盖新发布', async () => {
 		const gate = Promise.withResolvers(), started = Promise.withResolvers();
 		pause = () => { started.resolve(); return gate.promise; };
