@@ -29,7 +29,7 @@
     "prepare": "simple-git-hooks"
   },
   "author": "tz <xteamoon.ai@gmail.com>",
-  "license": "ISC",
+  "license": "SEE LICENSE IN LICENSE",
   "dependencies": {
     "@babel/runtime": "^7.28.3",
     "@element-plus/icons-vue": "^2.3.1",

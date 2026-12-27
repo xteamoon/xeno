@@ -474,3 +474,9 @@ Part5 在同一次明确续问内复用队首检查的窗口。默认文件驱�
 4. **新增 MCP 服务**。在 servers 增加唯一名称、启动命令与参数或远端 URL，敏感头只在本地配置。启动后从 tool/list 检查真实工具声明，按最小权限将所需名称加入目标 Agent。先验证允许路径，再检查越界、取消和关闭。
 
 在 xeno 运行 `npm run typecheck`、`npm run lint`、`npm test`。发布前在干净副本运行 `npm run verify:pack`，该脚本会构建、启动临时服务并清理包文件。demo 的隔离验证与真实账号联调条件见 [T14](sdd/part3-agent/walkthrough.md)。
+
+## 许可证
+
+本项目的原创部分采用 [MIT + NO CLAUDE 许可（MITNC-1.0）](LICENSE)。本许可不向 Anthropic, PBC 等主体授予权利，具体范围见第 2 条。第三方代码和依赖保留各自的许可。
+
+此前发布到 npm 的 `@xteamoon/xeno@1.0.0` 标注的许可为 ISC。
