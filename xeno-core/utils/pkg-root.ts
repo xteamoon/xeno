@@ -12,7 +12,7 @@ function findPkgRoot(start: string): string {
 		const file = path.join(dir, 'package.json');
 		if (fs.existsSync(file)) {
 			const pkg = JSON.parse(fs.readFileSync(file, 'utf8')) as { name?: string };
-			if (pkg.name === 'xeno') {
+			if (pkg.name === '@xteamoon/xeno') {
 				return dir;
 			}
 		}

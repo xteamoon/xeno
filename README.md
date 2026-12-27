@@ -1,4 +1,29 @@
-# xeno
+# Xeno
+
+基于 TypeScript、Koa 和 Vue 的全栈应用框架，内置 AI Agent 运行时。推荐使用 Node.js 24。
+
+## 在业务项目中安装
+
+新项目直接安装并使用完整包名。
+
+```bash
+npm install @xteamoon/xeno
+```
+
+```js
+const { serverStart } = require('@xteamoon/xeno');
+serverStart({ name: 'my-app' });
+```
+
+已有项目和下文示例使用 `require('xeno')`，可通过 npm 别名安装，保留原有代码。
+
+```bash
+npm install xeno@npm:@xteamoon/xeno@^1.0.0
+```
+
+请勿直接安装未带作用域的 `xeno`，该名称属于其他项目。
+
+## 源码仓库中的学习资料
 
 专学 AI 和 Agent，先读[一天吃透 Xeno 的 AI 与 Agent](sdd/one-day/agent.md)。在同级安装了 `elpis-demo` 的工作区，用 Node 24 运行 `node sdd/one-day/agent-lab.mjs jd`，逐轮看模型请求、工具回执、SSE 和持久化结果。
 
@@ -12,12 +37,6 @@
 
 学习[知识库精确检索](sdd/part6-retrieval/walkthrough.md)，运行 `node sdd/part6-retrieval/check.mjs`。逐项对照完整排序，观察文件共享读取、向量长度预计算和只保留前 K 名的效果。加 `--compare` 可以分别测量写入和查询。
 
-## 一个企业级全栈应用框架。
-
-包名：`xeno`。框架代码为 TypeScript（Node 原生类型剥离运行）；入口桥为根目录 `index.cjs`，公开 API 在 `xeno.ts`。业务项目仍可用 JavaScript，`require('xeno')` 写法不变。
-
----
-
 ## 安装与依赖
 
 ### 克隆后在本仓库安装
@@ -25,24 +44,14 @@
 从 Git 拉取代码后，在 **xeno 仓库根目录** 安装依赖（`node_modules` 不会提交，需本地自行安装）：
 
 ```bash
-git clone <your-repo-url>/xeno.git
+git clone git@github.com:xteamoon/xeno.git
 cd xeno
 npm install
 ```
 
-### 在业务项目中安装
-
-业务项目通过 npm 依赖本包时，在 **业务项目根目录** 执行：
-
-```bash
-npm install xeno
-```
-
-若尚未发布到 npm，可在业务项目的 `package.json` 里用 Git 地址等形式声明依赖，再执行 `npm install`。
-
 ### 本地联调（npm link）
 
-改 xeno 源码时，希望业务项目立刻用到当前目录的版本，可以用 **npm link**：
+直接引用 `@xteamoon/xeno` 的项目可使用 **npm link**。保留 `xeno` 别名的项目可在依赖中使用 `"xeno": "file:../xeno"`。
 
 **1. 在 xeno 仓库根目录**（需已 `npm install`）：
 
@@ -52,23 +61,23 @@ npm install
 npm link
 ```
 
-会在全局注册包名 `xeno`，指向当前目录。
+会在全局注册包名 `@xteamoon/xeno`，指向当前目录。
 
 **2. 在业务项目根目录**：
 
 ```bash
 cd /path/to/your-business-app
-npm link xeno
+npm link @xteamoon/xeno
 ```
 
-之后业务项目 `require('xeno')` 会解析到本地 xeno 目录；修改 xeno 后重启业务进程即可验证（前端构建若带缓存，必要时清缓存或重新构建）。
+之后业务项目 `require('@xteamoon/xeno')` 会解析到本地 xeno 目录；修改 xeno 后重启业务进程即可验证（前端构建若带缓存，必要时清缓存或重新构建）。
 
 **取消 link，恢复 registry / lockfile 里的正式依赖：**
 
 ```bash
 # 业务项目
 cd /path/to/your-business-app
-npm unlink xeno
+npm unlink @xteamoon/xeno
 npm install
 
 # xeno 仓库（可选，取消全局 link）
@@ -76,7 +85,7 @@ cd /path/to/xeno
 npm unlink
 ```
 
-> 注意：link 期间业务项目的 `node_modules/xeno` 是指向本地的符号链接；提交代码时不要误把 link 状态当成已发布版本。
+> 注意：link 期间业务项目的 `node_modules/@xteamoon/xeno` 是指向本地的符号链接；提交代码时不要误把 link 状态当成已发布版本。
 
 ---
 
@@ -87,7 +96,7 @@ npm unlink
 | 命令 | 说明 |
 |------|------|
 | `npm install` | 安装依赖 |
-| `npm link` | 将 `xeno` 注册到全局，供其他项目 `npm link xeno` |
+| `npm link` | 将 `@xteamoon/xeno` 注册到全局，供其他项目 `npm link @xteamoon/xeno` |
 | `npm run lint` | ESLint 9 检查 js / vue / ts（提交前 ghooks 也会跑） |
 | `npm run typecheck` | TypeScript 类型检查（strict，提交前 ghooks 也会跑） |
 | `npm test` | 运行 Mocha 测试（`_ENV=local`，随机端口） |
@@ -329,7 +338,7 @@ frontendBuild(process.env._ENV);
 
 #### 本地开发：双终端
 
-在**业务项目根目录**开两个终端（业务项目先按上文「本地联调（npm link）」链接 xeno，或在 `package.json` 里写 `"xeno": "file:../xeno"`）：
+在**业务项目根目录**开两个终端（使用上文的 npm 别名安装，或在 `package.json` 里写 `"xeno": "file:../xeno"`）：
 
 | 终端 | 命令（示例） | 作用 |
 |------|------|------|

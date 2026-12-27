@@ -1,7 +1,21 @@
 {
-  "name": "xeno",
+  "name": "@xteamoon/xeno",
   "version": "1.0.0",
-  "description": "",
+  "description": "基于 TypeScript、Koa 和 Vue 的全栈应用框架，内置 AI Agent 运行时。",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "index.cjs",
+    "dist/",
+    "types/public.d.ts",
+    "types/ai.d.ts",
+    "app/pages/",
+    "app/view/",
+    "app/public/static/",
+    "app/vite/libs/blank.js"
+  ],
   "type": "module",
   "main": "index.cjs",
   "types": "./types/public.d.ts",

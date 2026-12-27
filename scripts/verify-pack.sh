@@ -9,17 +9,17 @@ PORT="${VERIFY_PORT:-18090}"
 SERVER_PID=""
 cleanup() {
 	[ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null || true
-	rm -rf "$WORK" "$ROOT"/xeno-*.tgz
+	rm -rf "$WORK"
 }
 trap cleanup EXIT
 
 cd "$ROOT"
-TGZ="$ROOT/$(npm pack --silent | tail -1)"
+TGZ="$WORK/$(npm pack --silent --pack-destination "$WORK" | tail -1)"
 echo "[verify:pack] packed $(basename "$TGZ")"
 
 # 1. 产物必须包含 dist 编译结果与非代码资源，不得包含测试 / fixture / 源码 .ts 之外的私有内容
 FILES="$(tar tzf "$TGZ")"
-for f in package/index.cjs package/dist/xeno.js package/dist/xeno-core/index.js package/app/view/entry.tpl package/app/vite/libs/blank.js; do
+for f in package/index.cjs package/types/public.d.ts package/types/ai.d.ts package/dist/xeno.js package/dist/xeno-core/index.js package/app/public/static/logo.png package/app/public/static/normalize.css package/app/view/entry.tpl package/app/vite/libs/blank.js; do
 	echo "$FILES" | grep -qx "$f" || { echo "[verify:pack] missing $f"; exit 1; }
 done
 if echo "$FILES" | grep -qE '^package/(test/|model/fixture-|sdd/|logs/)'; then
@@ -29,21 +29,21 @@ fi
 # 2. 装进空项目（node_modules 里只能跑 dist/）
 cd "$WORK"
 echo '{ "name": "verify-xeno", "private": true }' > package.json
-npm install --silent --no-audit --no-fund "$TGZ" >/dev/null 2>&1
+npm install --no-audit --no-fund "$TGZ" >/dev/null
 
 node -e "
-const xeno = require('xeno');
+const xeno = require('@xteamoon/xeno');
 for (const k of ['serverStart', 'frontendBuild']) {
 	if (typeof xeno[k] !== 'function') throw new Error('missing ' + k);
 }
 if (typeof xeno.Controller.Base !== 'function' || typeof xeno.Service.Base !== 'function') {
 	throw new Error('missing Controller.Base / Service.Base');
 }
-console.log('[verify:pack] require(xeno) ok');
+console.log('[verify:pack] require(@xteamoon/xeno) ok');
 "
 
 # 3. 空业务项目启动服务：中间件 + 路由链路可用
-_ENV=production PORT="$PORT" node -e "require('xeno').serverStart({ name: 'verify' })" > server.log 2>&1 &
+IP=127.0.0.1 _ENV=production PORT="$PORT" node -e "require('@xteamoon/xeno').serverStart({ name: 'verify' })" > server.log 2>&1 &
 SERVER_PID=$!
 for _ in $(seq 1 40); do
 	curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break
@@ -56,7 +56,7 @@ echo "$SIGN" | grep -q '"code":445' || { echo "[verify:pack] /api without sign e
 echo "[verify:pack] serverStart ok (GET / 302, /api 445)"
 
 # 4. 构建层也走 dist：空业务项目跑一次生产构建（框架自带 entry.dashboard，$business* 全部落到 blank.js）
-_ENV=production node -e "require('xeno').frontendBuild('production')" > build.log 2>&1 || { cat build.log; exit 1; }
+_ENV=production node -e "require('@xteamoon/xeno').frontendBuild('production')" > build.log 2>&1 || { cat build.log; exit 1; }
 grep -q 'build done' build.log || { echo "[verify:pack] frontendBuild(production) failed"; tail -20 build.log; exit 1; }
 TPL="app/public/dist/entry.dashboard.tpl"
 [ -f "$TPL" ] || { echo "[verify:pack] missing $TPL"; exit 1; }
