@@ -293,3 +293,7 @@ frontendBuild(process.env._ENV);
 ### schema-search-bar 控件扩展
 1. 在 `app/widgets/schema-search-bar/complex-view` 下写控件
 2. 配置到 `app/widgets/schema-search-bar/search-item-config.js`
+
+## 许可证
+
+本项目的原创部分采用 [MIT + NO CLAUDE 许可（MITNC-1.0）](LICENSE)。本许可不向 Anthropic, PBC 等主体授予权利，具体范围见第 2 条。第三方代码和依赖保留各自的许可。
