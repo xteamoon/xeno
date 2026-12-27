@@ -1,3 +1,4 @@
+import { PKG_VERSION } from '../../../xeno-core/utils/pkg-root.ts';
 import type { JsonSchema, McpServerConfig } from '../../../types/ai.d.ts';
 import { openStdio, readFrames, stopStdio, type Frame } from './internal/transport.ts';
 
@@ -23,7 +24,7 @@ export class McpClient {
 			this.child = openStdio(this.config, frame => this.receive(frame), () => this.lifetime.abort());
 		}
 		const info = await this.request<{ protocolVersion: string }>('initialize', {
-			protocolVersion: this.protocolVersion, capabilities: {}, clientInfo: { name: 'xeno', version: '1.0.0' }
+			protocolVersion: this.protocolVersion, capabilities: {}, clientInfo: { name: 'xeno', version: PKG_VERSION }
 		});
 		if (!info?.protocolVersion) throw new Error('MCP 握手失败');
 		this.protocolVersion = info.protocolVersion;

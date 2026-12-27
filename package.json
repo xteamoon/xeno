@@ -1,6 +1,6 @@
 {
   "name": "@xteamoon/xeno",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "基于 TypeScript、Koa 和 Vue 的全栈应用框架，内置 AI Agent 运行时。",
   "publishConfig": {
     "access": "public",

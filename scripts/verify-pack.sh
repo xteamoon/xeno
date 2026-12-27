@@ -19,12 +19,14 @@ echo "[verify:pack] packed $(basename "$TGZ")"
 
 # 1. 产物必须包含 dist 编译结果与非代码资源，不得包含测试 / fixture / 源码 .ts 之外的私有内容
 FILES="$(tar tzf "$TGZ")"
-for f in package/index.cjs package/types/public.d.ts package/types/ai.d.ts package/dist/xeno.js package/dist/xeno-core/index.js package/app/public/static/logo.png package/app/public/static/normalize.css package/app/view/entry.tpl package/app/vite/libs/blank.js; do
+for f in package/LICENSE package/index.cjs package/types/public.d.ts package/types/ai.d.ts package/dist/xeno.js package/dist/xeno-core/index.js package/app/public/static/logo.png package/app/public/static/normalize.css package/app/view/entry.tpl package/app/vite/libs/blank.js; do
 	echo "$FILES" | grep -qx "$f" || { echo "[verify:pack] missing $f"; exit 1; }
 done
 if echo "$FILES" | grep -qE '^package/(test/|model/fixture-|sdd/|logs/)'; then
 	echo "[verify:pack] tgz contains test / fixture / sdd / logs"; exit 1
 fi
+
+tar -xOzf "$TGZ" package/LICENSE | cmp - "$ROOT/LICENSE" || { echo "[verify:pack] LICENSE mismatch"; exit 1; }
 
 # 2. 装进空项目（node_modules 里只能跑 dist/）
 cd "$WORK"
@@ -32,6 +34,8 @@ echo '{ "name": "verify-xeno", "private": true }' > package.json
 npm install --no-audit --no-fund "$TGZ" >/dev/null
 
 node -e "
+const pkg = require('@xteamoon/xeno/package.json');
+if (pkg.license !== 'SEE LICENSE IN LICENSE') throw new Error('invalid license metadata');
 const xeno = require('@xteamoon/xeno');
 for (const k of ['serverStart', 'frontendBuild']) {
 	if (typeof xeno[k] !== 'function') throw new Error('missing ' + k);

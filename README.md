@@ -2,6 +2,8 @@
 
 基于 TypeScript、Koa 和 Vue 的全栈应用框架，内置 AI Agent 运行时。推荐使用 Node.js 24。
 
+从 `1.0.1` 起，Xeno 的原创部分采用 [MITNC-1.0 许可](LICENSE)。
+
 ## 在业务项目中安装
 
 新项目直接安装并使用完整包名。
@@ -18,7 +20,7 @@ serverStart({ name: 'my-app' });
 已有项目和下文示例使用 `require('xeno')`，可通过 npm 别名安装，保留原有代码。
 
 ```bash
-npm install xeno@npm:@xteamoon/xeno@^1.0.0
+npm install xeno@npm:@xteamoon/xeno@^1.0.1
 ```
 
 请勿直接安装未带作用域的 `xeno`，该名称属于其他项目。

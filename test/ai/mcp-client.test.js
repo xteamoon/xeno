@@ -72,8 +72,8 @@ describe('MCP', () => {
 		const server = createServer(async (req, res) => {
 			let body = '';
 			for await (const chunk of req) body += chunk;
-			const { id, method } = JSON.parse(body);
-			seen.push({ headers: req.headers, id });
+			const { id, method, params } = JSON.parse(body);
+			seen.push({ headers: req.headers, id, params });
 			const reply = result => JSON.stringify({ jsonrpc: '2.0', id, result });
 			if (method === 'initialize') {
 				res.setHeader('mcp-session-id', 'session');
@@ -94,6 +94,7 @@ describe('MCP', () => {
 		try {
 			await client.connect();
 			assert.equal((await client.listTools())[0].name, '天气');
+			assert.deepEqual(seen[0].params.clientInfo, { name: 'xeno', version: require('../../package.json').version });
 			assert.equal(seen[1].id, undefined);
 			for (const { headers } of seen.slice(1)) {
 				assert.equal(headers['mcp-session-id'], 'session');
