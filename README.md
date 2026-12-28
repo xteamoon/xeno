@@ -20,7 +20,7 @@ serverStart({ name: 'my-app' });
 已有项目和下文示例使用 `require('xeno')`，可通过 npm 别名安装，保留原有代码。
 
 ```bash
-npm install xeno@npm:@xteamoon/xeno@^1.0.1
+npm install xeno@npm:@xteamoon/xeno@^1.1.0
 ```
 
 请勿直接安装未带作用域的 `xeno`，该名称属于其他项目。

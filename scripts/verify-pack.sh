@@ -19,7 +19,7 @@ echo "[verify:pack] packed $(basename "$TGZ")"
 
 # 1. 产物必须包含 dist 编译结果与非代码资源，不得包含测试 / fixture / 源码 .ts 之外的私有内容
 FILES="$(tar tzf "$TGZ")"
-for f in package/LICENSE package/index.cjs package/types/public.d.ts package/types/ai.d.ts package/dist/xeno.js package/dist/xeno-core/index.js package/app/public/static/logo.png package/app/public/static/normalize.css package/app/view/entry.tpl package/app/vite/libs/blank.js; do
+for f in package/LICENSE package/index.cjs package/types/public.d.ts package/types/ai.d.ts package/dist/xeno.js package/dist/xeno-core/index.js package/app/public/static/logo.png package/app/public/static/normalize.css package/app/view/entry.tpl package/app/vite/libs/blank.js package/app/pages/common/agent-turn.js package/app/pages/common/agent-timeline.js package/app/pages/widgets/agent-blocks/agent-blocks.vue; do
 	echo "$FILES" | grep -qx "$f" || { echo "[verify:pack] missing $f"; exit 1; }
 done
 if echo "$FILES" | grep -qE '^package/(test/|model/fixture-|sdd/|logs/)'; then
