@@ -10,7 +10,7 @@ const text = { type: 'string', pattern: '\\S' };
 const id = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' };
 const run = {
 	type: 'object',
-	properties: { agent: text, input: text, threadId: id, resume: { type: 'boolean' } },
+	properties: { agent: text, input: text, threadId: id, resume: { type: 'boolean' }, blocks: { type: 'boolean' } },
 	if: { required: ['resume'], properties: { resume: { const: true } } },
 	then: { required: ['threadId'] },
 	required: ['agent', 'input'],

@@ -49,8 +49,8 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 
 	run(ctx: Context, streaming = false): Promise<void> {
 		return this.authorized(ctx, async () => {
-			const { agent, input, threadId, resume } = (ctx.request.body ?? {}) as
-				{ agent: string; input: string } & Pick<RunHooks, 'threadId' | 'resume'>;
+			const { agent, input, threadId, resume, blocks } = (ctx.request.body ?? {}) as
+				{ agent: string; input: string; blocks?: boolean } & Pick<RunHooks, 'threadId' | 'resume'>;
 			if (typeof agent !== 'string' || !agent.trim() || typeof input !== 'string' || !input.trim()) {
 				throw new AiError('请填写 agent 和 input', 442);
 			}
@@ -66,6 +66,7 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 			void app.ai.orchestrator.run(agent, input, {
 				userId, signal, threadId, resume,
 				onStep: step => stream.send('step', step),
+				onBlock: blocks ? block => stream.send('block', block) : undefined,
 				onDelta: text => stream.send('delta', { text })
 			}).then(data => stream.send('done', { success: true, data, metadata: {} }))
 				.catch(error => stream.send('error', {

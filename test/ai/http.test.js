@@ -47,6 +47,26 @@ function events(response) {
 }
 
 describe('对话 HTTP 与 SSE', () => {
+	it('只有显式订阅分块的消费者会收到 block，旧 SSE 仍然只有一个终帧', async () => {
+		const { app, post } = setup();
+		const route = '/api/ai/agent/run/stream';
+		await app.ai.ready;
+		app.ai.agents.get = () => ({ name: 'demo' });
+		app.ai.orchestrator.run = async (_, input, hooks) => {
+			const block = { type: 'text', round: 1, id: 'text:1', text: input };
+			await hooks.onDelta(input);
+			await hooks.onBlock?.(block);
+			return { output: input, runId: 'one', steps: [], blocks: [block] };
+		};
+		const body = { agent: 'demo', input: '文字' };
+		assert.deepEqual(events(await post(route).send(body)).map(f => f.event), ['delta', 'done']);
+		const frames = events(await post(route).send({ ...body, blocks: true }));
+		assert.deepEqual(frames.map(f => f.event), ['delta', 'block', 'done']);
+		assert.deepEqual(frames[1].data, frames[2].data.data.blocks[0]);
+		assert.equal((await post(route).send({ ...body, blocks: 'yes' })).body.code, 442);
+		await app.ai.close();
+	});
+
 	it('会话管理复用签名、身份和静态校验，禁止注入身份或文件路径', async () => {
 		const { app, post } = setup();
 		const agent = 'one';

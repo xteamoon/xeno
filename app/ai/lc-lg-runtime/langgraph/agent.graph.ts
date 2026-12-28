@@ -6,7 +6,7 @@ import { AgentState } from './agent.state.ts';
 
 type State = typeof AgentState.State;
 export interface GraphDeps {
-	plan(messages: LlmMessage[]): Promise<LlmMessage>;
+	plan(messages: LlmMessage[], round: number): Promise<LlmMessage>;
 	execute: Session['execute'];
 	recordStep: Session['record'];
 	maxIterations: number;
@@ -24,7 +24,7 @@ async function plan(state: State, config: RunnableConfig) {
 	}
 	const round = state.iteration + 1;
 	const steps = [await deps.recordStep({ type: 'plan', name: 'llm', round, planner: 'langchain', node: 'plan' })];
-	const message = await deps.plan(state.messages);
+	const message = await deps.plan(state.messages, round);
 	const calls = message.tool_calls ?? [];
 	if (!calls.length) steps.push(await deps.recordStep({ type: 'final', round, name: 'llm', status: 'ok', node: 'plan' }));
 	return { messages: [message], pendingToolCalls: calls, steps, iteration: round, output: message.content ?? '' };
@@ -34,8 +34,8 @@ async function execute(state: State, config: RunnableConfig) {
 	const deps = dependencies(config);
 	const receipts: State['receipts'] = [];
 	const steps: Step[] = [];
-	for (const call of state.pendingToolCalls) {
-		const result = await deps.execute(call);
+	for (const [index, call] of state.pendingToolCalls.entries()) {
+		const result = await deps.execute(call, { round: state.iteration, index });
 		const payload = result.ok ? result.output : { error: result.error };
 		const status = result.ok ? 'ok' : 'error';
 		receipts.push({ call, payload, status });
@@ -46,7 +46,7 @@ async function execute(state: State, config: RunnableConfig) {
 			name: delegated ? call.function.name.slice('delegate_to_'.length) : call.function.name,
 			meta: subRunId ? { subRunId } : undefined, node: 'execute', round: state.iteration,
 			status, source: result.source, input: summary(result.input), output: summary(payload), ms: result.ms
-		}));
+		}, call.id));
 	}
 	return { receipts, steps };
 }

@@ -21,7 +21,7 @@ export function openSse(ctx: Context, signal = responseSignal(ctx)) {
 	let terminal = false;
 	signal.addEventListener('abort', () => stream.destroy(), { once: true });
 
-	async function send(event: 'delta' | 'step' | 'done' | 'error', data: unknown): Promise<void> {
+	async function send(event: 'delta' | 'step' | 'block' | 'done' | 'error', data: unknown): Promise<void> {
 		if (signal.aborted || terminal || stream.destroyed || stream.writableEnded) return;
 		const frame = 'event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n';
 		terminal = event === 'done' || event === 'error';

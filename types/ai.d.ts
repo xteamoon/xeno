@@ -252,6 +252,8 @@ export interface RunHooks {
 	userId: string;
 	onStep?(step: Step): void | Promise<void>;
 	onDelta?(text: string): void | Promise<void>;
+	/** 按 id 更新公开块。文字在模型本轮输出完成时校准一次。 */
+	onBlock?(block: AgentBlock): void | Promise<void>;
 	signal?: AbortSignal;
 	depth?: number;
 	parentRunId?: string;
@@ -262,6 +264,8 @@ export interface RunResult {
 	runId: string;
 	output: string;
 	steps: Step[];
+	blocks?: AgentBlock[];
+	status?: TraceStatus;
 }
 
 export interface AgentRunner {
@@ -309,5 +313,31 @@ export interface MemoryStore {
 export type AgentStreamEvent =
 	| { event: 'step'; data: Step }
 	| { event: 'delta'; data: { text: string } }
+	| { event: 'block'; data: AgentBlock }
 	| { event: 'done'; data: { success: true; data: RunResult; metadata: Record<string, unknown> } }
 	| { event: 'error'; data: { success: false; code: number; message: string } };
+
+/** id 在同一次运行内唯一。工具的 callId 只保证同一轮内唯一。 */
+export interface BlockBase { id: string; round: number }
+export interface TextBlock extends BlockBase { type: 'text'; text: string }
+export interface StatusBlock extends BlockBase {
+	type: 'status';
+	step: 'plan' | 'observe' | 'guardrail' | 'final';
+	name: string;
+	status?: Step['status'];
+}
+export interface CallBlock extends BlockBase {
+	callId: string;
+	name: string;
+	kind: 'skill' | 'tool' | 'delegate';
+	source?: ToolDefinition['source'];
+}
+export interface ToolUseBlock extends CallBlock { type: 'tool_use'; input: unknown }
+export interface ToolResultBlock extends CallBlock {
+	type: 'tool_result';
+	status: 'ok' | 'error';
+	output: unknown;
+	ms?: number;
+	subRunId?: string;
+}
+export type AgentBlock = TextBlock | StatusBlock | ToolUseBlock | ToolResultBlock;

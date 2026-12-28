@@ -4,6 +4,14 @@ import { validateInput } from '../skill/validate-input.ts';
 import { TOOL_TIMEOUT_MS } from './runtime.types.ts';
 
 type Context = Omit<ToolContext, 'app'> & { allowed: ReadonlySet<string> };
+export interface CheckedCall {
+	callId: string;
+	name: string;
+	kind: Execution['kind'];
+	source?: ToolDefinition['source'];
+	input: unknown;
+}
+type BeforeExecute = (checked: CheckedCall) => Promise<void>;
 export interface Execution {
 	ok: boolean;
 	kind: 'skill' | 'tool';
@@ -23,7 +31,7 @@ export class Executor {
 		this.timeout = timeout;
 	}
 
-	async execute(call: LlmToolCall, context: Context): Promise<Execution> {
+	async execute(call: LlmToolCall, context: Context, before?: BeforeExecute): Promise<Execution> {
 		const started = Date.now();
 		const { app, skills, tools } = this.deps;
 		const { allowed, signal, ...run } = context;
@@ -47,6 +55,10 @@ export class Executor {
 		result.input = sanitize(input);
 		const validation = validateInput(definition.inputSchema, input);
 		if (!validation.ok) return fail('工具参数无效: ' + validation.errors);
+		if (before) {
+			await before({ callId: call.id, name, kind: result.kind, source: result.source, input: result.input });
+			signal?.throwIfAborted();
+		}
 
 		// 计时器只取消本次工具。整个请求取消时必须退出循环，即使工具不响应 signal。
 		const timeout = new AbortController();

@@ -1,0 +1,73 @@
+const assert = require('node:assert/strict');
+const { LangGraphOrchestrator } = require('../../app/ai/lc-lg-runtime/langgraph/langgraph-orchestrator.ts');
+const { Executor } = require('../../app/ai/runtime/executor.ts');
+const { TraceService } = require('../../app/ai/trace/trace.service.ts');
+
+function fixture(plans, events) {
+	const records = [];
+	const skill = {
+		name: 'read', description: '读取记录', inputSchema: { type: 'object' },
+		async execute({ q }) {
+			events.push('execute');
+			return { q, token: 'must-hide' };
+		}
+	};
+	const skills = {
+		get: name => name === 'read' ? skill : undefined,
+		toToolsPayload: () => [{ type: 'function', function: { name: 'read' } }]
+	};
+	const runner = new LangGraphOrchestrator({
+		agents: { get: name => ({ name, skills: ['read'], tools: [] }) }, skills, tools: {},
+		trace: new TraceService(() => ({ save: async (_, record) => records.push(record) })),
+		executor: new Executor({ app: {}, skills, tools: {} }),
+		guard: text => text === '拦截' ? { output: '换个问题', rule: '规则' } : undefined
+	}, { plan: async (_, { hooks }) => {
+		const message = plans.shift();
+		for (const token of message.content ?? '') await hooks.onDelta?.(token);
+		return { role: 'assistant', ...message };
+	} }, 3);
+	return { records, run: (input, hooks = {}) => runner.run('demo', input, { userId: 'a', ...hooks }) };
+}
+
+describe('公开上下文块', () => {
+	it('同名工具和跨轮相同 ID 保持先后顺序，分片不复制整段正文', async () => {
+		const call = id => ({ type: 'function', id, function: { name: 'read', arguments: '{"q":"内容","password":"must-hide"}' } });
+		const events = [];
+		const { records, run } = fixture([
+			{ content: '先查', tool_calls: [call('one'), call('two')] },
+			{ content: '再查', tool_calls: [call('one')] },
+			{ content: '结论' }
+		], events);
+		const blocks = [];
+		const result = await run('查询', {
+			onDelta: text => events.push(text),
+			onBlock(block) { blocks.push(block); events.push(block.type === 'status' ? block.step : block.type); }
+		});
+		assert.deepEqual(events, [
+			'plan', '先', '查', 'text', 'tool_use', 'execute', 'tool_result', 'tool_use', 'execute', 'tool_result',
+			'observe', 'observe', 'plan', '再', '查', 'text', 'tool_use', 'execute', 'tool_result', 'observe',
+			'plan', '结', '论', 'text', 'final'
+		]);
+		assert.equal(result.output, '结论');
+		assert.equal(result.status, 'completed');
+		assert.deepEqual(result.blocks, blocks);
+		assert.deepEqual(records[0].blocks, blocks);
+		assert.equal(new Set(blocks.map(block => block.id)).size, blocks.length);
+		assert.deepEqual(blocks.filter(b => b.type === 'text').map(b => b.text), ['先查', '再查', '结论']);
+		assert.deepEqual(blocks.filter(b => b.type === 'tool_result').map(b => b.callId), ['one', 'two', 'one']);
+		assert.doesNotMatch(JSON.stringify([records, blocks, result]), /must-hide/);
+	});
+
+	it('拦截保留答复，无授权的调用只有错误结果，展示回调不能修改 Trace', async () => {
+		const { records, run } = fixture([
+			{ content: null, tool_calls: [{ id: 'a', type: 'function', function: { name: 'other', arguments: '{}' } }] },
+			{ content: '结束' }
+		], []);
+		const blocked = await run('拦截');
+		assert.deepEqual(blocked.blocks.map(b => b.step ?? b.text), ['guardrail', '换个问题']);
+		const result = await run('继续', { onBlock: b => { b.type = 'forged'; } });
+		assert.equal(result.blocks[1].type, 'tool_result');
+		assert.equal(result.blocks[1].status, 'error');
+		assert.doesNotMatch(JSON.stringify(records), /forged/);
+	});
+});
