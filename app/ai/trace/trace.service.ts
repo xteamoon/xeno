@@ -55,6 +55,15 @@ export class TraceService {
 		});
 	}
 
+	async closeWaiting(userId: string, previous: TraceRecord, status: 'cancelled' | 'expired' | 'error') {
+		const { pending, ...record } = previous;
+		const state = status === 'error' ? 'cancelled' : status;
+		const blocks = record.blocks?.map(block => block.id === pending?.id ? { ...pending, state } : block);
+		const closed: TraceRecord = { ...record, status, blocks, endedAt: Date.now() };
+		await this.storage().save(userId, closed);
+		return closed;
+	}
+
 	load(userId: string, runId: string) {
 		assertId(runId);
 		return this.storage().load(userId, runId);

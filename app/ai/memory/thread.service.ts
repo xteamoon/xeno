@@ -5,15 +5,19 @@ import type { Checkpoint } from './checkpoint.ts';
 import { ensureThread } from './thread.ts';
 import type { ThreadQueue } from './thread-queue.ts';
 
+type CheckPending = (scope: MemoryScope, threadId: string, signal?: AbortSignal) => Promise<void>;
+
 export class ThreadService implements ThreadDirectory {
 	private readonly agents: AgentCatalog;
 	private readonly queue: ThreadQueue;
 	private readonly memory: Checkpoint;
+	private readonly checkPending?: CheckPending;
 
-	constructor(agents: AgentCatalog, queue: ThreadQueue, memory: Checkpoint) {
+	constructor(agents: AgentCatalog, queue: ThreadQueue, memory: Checkpoint, checkPending?: CheckPending) {
 		this.agents = agents;
 		this.queue = queue;
 		this.memory = memory;
+		this.checkPending = checkPending;
 	}
 
 	private scope(userId: string, agent: string): MemoryScope {
@@ -44,7 +48,10 @@ export class ThreadService implements ThreadDirectory {
 		const scope = this.scope(userId, agent);
 		assertId(threadId);
 		assertId(revision);
-		return this.queue.run(scope, threadId, () => this.memory.delete(scope, threadId, revision, signal), signal);
+		return this.queue.run(scope, threadId, async () => {
+			if (this.checkPending) await this.checkPending(scope, threadId, signal);
+			return this.memory.delete(scope, threadId, revision, signal);
+		}, signal);
 	}
 
 	/** 同时包住读取、推理、保存和 Trace 收尾。委派不访问根会话。 */
@@ -62,7 +69,12 @@ export class ThreadService implements ThreadDirectory {
 			};
 			// 排队时前一位可能已删除会话。只在队首预读，不再调用会排队的 get。
 			const work = options.resume ? () => this.memory.withExisting(scope, options.threadId, start) : start;
-			return this.queue.run(scope, options.threadId, work, options.signal);
+			// 随机新建的线程不需要读文件。指定 ID 时必须在队首检查，避免排队期间产生新待办。
+			const guarded = this.checkPending && hooks.threadId ? async () => {
+				await this.checkPending!(scope, options.threadId, options.signal);
+				return work();
+			} : work;
+			return this.queue.run(scope, options.threadId, guarded, options.signal);
 		};
 	}
 }

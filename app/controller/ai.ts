@@ -1,6 +1,6 @@
 import type { Context } from 'koa';
 import { AiError } from '../ai/errors.ts';
-import type { AgentInfo, RunHooks, ThreadQuery, ToolInfo } from '../../types/ai.d.ts';
+import type { AgentInfo, HumanReply, ResponseHooks, RunHooks, RunResult, ThreadQuery, ToolInfo } from '../../types/ai.d.ts';
 import type { RouterContext } from 'koa-router';
 import { validateInput } from '../ai/skill/validate-input.ts';
 import { publicSkillError, sanitize } from '../ai/sanitize.ts';
@@ -47,6 +47,29 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 		}
 	}
 
+	private async runResponse(
+		ctx: Context, streaming: boolean, blocks: boolean | undefined, run: (hooks: ResponseHooks) => Promise<RunResult>
+	) {
+		const userId = ctx.state.aiUserId;
+		const signal = responseSignal(ctx);
+		if (signal.aborted) return;
+		if (!streaming) {
+			ctx.set('Cache-Control', 'no-store');
+			return this.success(ctx, await run({ userId, signal }));
+		}
+		const stream = openSse(ctx, signal);
+		void run({
+			userId, signal,
+			onStep: step => stream.send('step', step),
+			onBlock: blocks ? block => stream.send('block', block) : undefined,
+			onDelta: text => stream.send('delta', { text })
+		}).then(data => stream.send('done', { success: true, data, metadata: {} }))
+			.catch(error => stream.send('error', {
+				success: false, code: error instanceof AiError ? error.code : 50000, message: safeMessage(error)
+			}))
+			.finally(stream.close);
+	}
+
 	run(ctx: Context, streaming = false): Promise<void> {
 		return this.authorized(ctx, async () => {
 			const { agent, input, threadId, resume, blocks } = (ctx.request.body ?? {}) as
@@ -55,24 +78,24 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 				throw new AiError('请填写 agent 和 input', 442);
 			}
 			if (!app.ai.agents.get(agent)) throw new AiError('agent not found: ' + agent, 40402);
-			const signal = responseSignal(ctx);
-			if (signal.aborted) return;
-			const userId = ctx.state.aiUserId;
-			if (!streaming) {
-				this.success(ctx, await app.ai.orchestrator.run(agent, input, { userId, signal, threadId, resume }));
-				return;
-			}
-			const stream = openSse(ctx, signal);
-			void app.ai.orchestrator.run(agent, input, {
-				userId, signal, threadId, resume,
-				onStep: step => stream.send('step', step),
-				onBlock: blocks ? block => stream.send('block', block) : undefined,
-				onDelta: text => stream.send('delta', { text })
-			}).then(data => stream.send('done', { success: true, data, metadata: {} }))
-				.catch(error => stream.send('error', {
-					success: false, code: error instanceof AiError ? error.code : 50000, message: safeMessage(error)
-				}))
-				.finally(stream.close);
+			return this.runResponse(ctx, streaming, blocks, hooks =>
+				app.ai.orchestrator.run(agent, input, { ...hooks, threadId, resume }));
+		});
+	}
+
+	pending(ctx: Context) {
+		ctx.set('Cache-Control', 'no-store');
+		return this.authorized(ctx, async () => {
+			const { agent, threadId } = ctx.request.body as { agent: string; threadId: string };
+			const record = await app.ai.hitl.pending({ userId: ctx.state.aiUserId, agent }, threadId, responseSignal(ctx));
+			this.success(ctx, record ?? null);
+		}, { fallback: '暂时无法读取待处理请求' });
+	}
+
+	respond(ctx: Context, streaming = false) {
+		return this.authorized(ctx, async () => {
+			const { agent, blocks, ...reply } = ctx.request.body as HumanReply & { agent: string; blocks?: boolean };
+			return this.runResponse(ctx, streaming, blocks, hooks => app.ai.hitl.respond(agent, reply, hooks));
 		});
 	}
 
@@ -101,8 +124,14 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 	}
 
 	trace(ctx: RouterContext): Promise<void> {
+		ctx.set('Cache-Control', 'no-store');
 		return this.authorized(ctx, async () => {
-			const record = await app.ai.trace.load(ctx.state.aiUserId, ctx.params.runId);
+			const userId = ctx.state.aiUserId;
+			let record = await app.ai.trace.load(userId, ctx.params.runId);
+			if (record?.threadId && record.pending && record.pending.expiresAt <= Date.now()) {
+				await app.ai.hitl.pending({ userId, agent: record.agent }, record.threadId, responseSignal(ctx));
+				record = await app.ai.trace.load(userId, ctx.params.runId);
+			}
 			if (!record) return this.fail(ctx, 'trace not found', 40403);
 			this.success(ctx, record);
 		});
@@ -133,6 +162,7 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 			const { name } = ctx.params;
 			const skill = app.ai.skills.get(name);
 			if (!skill) return this.fail(ctx, 'skill not found: ' + name, 40401);
+			if (app.ai.hitl.requiresApproval(name)) return this.fail(ctx, '此技能需要在 Agent 会话中确认', 40302);
 			const input = ctx.request.body;
 			const { ok, errors } = validateInput(skill.inputSchema, input);
 			if (!ok) return this.fail(ctx, 'skill input invalid: ' + errors, 442);

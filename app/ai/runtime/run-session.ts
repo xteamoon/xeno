@@ -142,6 +142,8 @@ export abstract class AgentLifecycle implements AgentRunner {
 			return result();
 		} catch (error) {
 			if (hooks.signal?.aborted) status = 'aborted';
+			const last = blocks?.items.at(-1);
+			if ((last?.type === 'approval' || last?.type === 'question') && last.state === 'waiting') last.state = 'cancelled';
 			throw error;
 		} finally {
 			if (blocks) trace.attach(runId, blocks.items, pending);

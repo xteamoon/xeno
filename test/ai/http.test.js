@@ -21,6 +21,7 @@ function setup(model = { use: 'test/fixtures/provider.ts' }, ai = {}) {
 	require('../../app/middleware.ts').default(app);
 	app.use(async (ctx, next) => {
 		if (ctx.cookies.get('token') === 'fake-cookie') ctx.state.aiUserId = 'test-user';
+		if (ctx.cookies.get('role') === 'manager') ctx.state.aiCanManage = true;
 		await next();
 	});
 	require('../../xeno-core/loader/router.ts').default(app);
@@ -47,6 +48,39 @@ function events(response) {
 }
 
 describe('对话 HTTP 与 SSE', () => {
+	it('待办查询与响应需要签名和登录，拒绝注入身份、工具参数与错误动作', async () => {
+		const { app, post } = setup();
+		await app.ai.ready;
+		const basic = { agent: 'one', threadId: 'thread' };
+		const respond = { ...basic, requestId: 'request', action: 'approve' };
+		const pending = '/api/ai/agent/pending';
+		const submit = '/api/ai/agent/respond';
+		app.ai.agents.get = name => ({ name });
+		for (const [route, body] of [[pending, basic], [submit, respond], [submit + '/stream', respond]]) {
+			assert.equal((await post(route, false).send(body)).body.code, 445);
+			assert.equal((await post(route, true, false).send(body)).body.code, 50000);
+			for (const extra of [{ userId: 'X' }, { threadId: '../' }, { input: '批准' }, { arguments: {} }, { tool: 'write' }]) {
+				assert.equal((await post(route).send({ ...body, ...extra })).body.code, 442);
+			}
+		}
+		for (const patch of [{ action: 'answer' }, { action: '好' }, { requestId: '' },
+			{ answer: '可以' }, { action: 'answer', answer: '   ' }, { action: 'answer', answer: 'a'.repeat(2001) }]) {
+			assert.equal((await post(submit + '/stream').send({ ...respond, ...patch })).body.code, 442);
+		}
+		const empty = await post(pending).send(basic);
+		assert.equal(empty.headers['cache-control'], 'no-store');
+		assert.equal(empty.body.data, null);
+		assert.equal((await post(submit).send(respond)).body.code, 40903);
+		const rejected = events(await post(submit + '/stream').send(respond));
+		assert.deepEqual(rejected.map(f => f.event), ['error']);
+		assert.equal(rejected[0].data.code, 40903);
+		app.ai.hitl.requiresApproval = () => true;
+		app.ai.skills.get = () => ({ execute: () => assert.fail('不能绕过审批') });
+		const direct = await post('/api/ai/skill/read/invoke').set('Cookie', 'token=fake-cookie; role=manager').send({});
+		assert.equal(direct.body.code, 40302);
+		await app.ai.close();
+	});
+
 	it('只有显式订阅分块的消费者会收到 block，旧 SSE 仍然只有一个终帧', async () => {
 		const { app, post } = setup();
 		const route = '/api/ai/agent/run/stream';

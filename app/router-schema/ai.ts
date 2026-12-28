@@ -22,6 +22,18 @@ const cursor = {
 	properties: { updatedAt: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER }, threadId: id }
 };
 
+const response = {
+	type: 'object', additionalProperties: false,
+	properties: {
+		agent: text, threadId: id, requestId: id, action: { enum: ['approve', 'reject', 'answer', 'cancel'] },
+		answer: { ...text, maxLength: 2000 }, blocks: { type: 'boolean' }
+	},
+	required: ['agent', 'threadId', 'requestId', 'action'],
+	if: { properties: { action: { const: 'answer' } } },
+	then: { required: ['answer'] },
+	else: { not: { required: ['answer'] } }
+};
+
 function threadBody(fields: Record<string, unknown>, required: string[]) {
 	return { post: { body: {
 		type: 'object', additionalProperties: false, properties: { agent: text, ...fields }, required: ['agent', ...required]
@@ -37,6 +49,9 @@ const schema: RouterSchemaMap = {
 	} } },
 	'/api/ai/agent/run': { post: { body: run } },
 	'/api/ai/agent/run/stream': { post: { body: run } },
+	'/api/ai/agent/pending': threadBody({ threadId: id }, ['threadId']),
+	'/api/ai/agent/respond': { post: { body: response } },
+	'/api/ai/agent/respond/stream': { post: { body: response } },
 	'/api/ai/chat': { post: { body } },
 	'/api/ai/chat/stream': { post: { body } }
 };

@@ -101,6 +101,7 @@ export interface AgentDefinition {
 export interface AiRuntime {
 	/** 只接受调用方已确认的身份。HTTP 由登录态填充 userId。 */
 	threads: ThreadDirectory;
+	hitl: HumanInteractions;
 	rag: {
 		ingestFromDirectory(dir?: string): Promise<{ ingested: number; chunks: number }>;
 		retrieve(query: string, signal?: AbortSignal): Promise<VectorHit[]>;
@@ -363,3 +364,10 @@ export interface HitlConfig {
 }
 export type HumanDecision = { action: 'approve' | 'reject' } | { action: 'answer'; answer: string };
 export type HumanReply = { threadId: string; requestId: string } & (HumanDecision | { action: 'cancel' });
+
+export type ResponseHooks = Pick<RunHooks, 'userId' | 'signal' | 'onStep' | 'onDelta' | 'onBlock'>;
+export interface HumanInteractions {
+	requiresApproval(name: string): boolean;
+	pending(scope: MemoryScope, threadId: string, signal?: AbortSignal): Promise<TraceRecord | undefined>;
+	respond(agent: string, reply: HumanReply, hooks: ResponseHooks): Promise<RunResult>;
+}
