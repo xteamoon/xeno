@@ -48,7 +48,7 @@ export const baseConfig: UserConfig = {
 	// 模块解析（对照 webpack.base.js resolve，alias key 一字不差）
 	resolve: {
 		extensions: [ '.js', '.vue', '.less', '.css' ],
-		dedupe: [ 'vue', 'element-plus' ],
+		dedupe: [ 'vue', 'vue-router', 'pinia', 'element-plus' ],
 		alias: (() => {
 			const aliasMap: Record<string, string> = {};
 			// blank.js 会被浏览器加载（非代码资源，经包根定位）
@@ -88,6 +88,8 @@ export const baseConfig: UserConfig = {
 				$xenoSchemaTable: path.resolve(XENO_PAGES, './widgets/schema-table/schema-table.vue'),
 				$xenoSchemaForm: path.resolve(XENO_PAGES, './widgets/schema-form/schema-form.vue'),
 				$xenoSchemaSearchBar: path.resolve(XENO_PAGES, './widgets/schema-search-bar/schema-search-bar.vue'),
+				$xenoAgentBlocks: path.resolve(XENO_PAGES, './widgets/agent-blocks/agent-blocks.vue'),
+				$xenoToolCallCard: path.resolve(XENO_PAGES, './widgets/agent-blocks/tool-call-card.vue'),
 				$xenoStore: path.resolve(XENO_PAGES, './store'),
 				$xenoBoot: path.resolve(XENO_PAGES, './boot.js'),
 				...aliasMap

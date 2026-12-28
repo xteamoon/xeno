@@ -2,6 +2,8 @@ const assert = require('node:assert/strict');
 const { LangGraphOrchestrator } = require('../../app/ai/lc-lg-runtime/langgraph/langgraph-orchestrator.ts');
 const { Executor } = require('../../app/ai/runtime/executor.ts');
 const { TraceService } = require('../../app/ai/trace/trace.service.ts');
+const { createTurn, updateTurn, textParts } = require('../../app/pages/common/agent-turn.js');
+const { timeline } = require('../../app/pages/common/agent-timeline.js');
 
 function fixture(plans, events) {
 	const records = [];
@@ -69,5 +71,27 @@ describe('公开上下文块', () => {
 		assert.equal(result.blocks[1].type, 'tool_result');
 		assert.equal(result.blocks[1].status, 'error');
 		assert.doesNotMatch(JSON.stringify(records), /forged/);
+	});
+
+	it('前端归并器按轮更新增量、原位校准待办并兼容子任务和代码围栏', () => {
+		const turn = createTurn(0, '查一下');
+		const block = value => updateTurn(turn, 'block', value);
+		block({ id: 's0', type: 'status', step: 'plan', round: 1 });
+		for (const text of '开始') updateTurn(turn, 'delta', { text });
+		assert.equal(turn.blocks.at(-1).text, '开始');
+		block({ id: 'text:1', type: 'text', round: 1, text: '开始查询' });
+		const card = { type: 'approval', id: 'a', requestId: 'ask', state: 'waiting' };
+		block(card);
+		assert.equal(turn.pending, undefined);
+		updateTurn(turn, 'done', { data: { output: '', steps: [], blocks: [...turn.blocks], pending: card, runId: 'run', status: 'waiting' } });
+		assert.equal(turn.pending.requestId, 'ask');
+		const child = { type: 'skill', name: 'lookup', meta: { runId: 'child', depth: 1 } };
+		updateTurn(turn, 'step', child);
+		block({ id: 'r1', type: 'tool_result', kind: 'delegate', subRunId: 'child' });
+		assert.deepEqual(timeline(turn).slice(-2).map(row => row.step.type), ['delegate', 'skill']);
+		const fence = '`'.repeat(3);
+		assert.deepEqual(textParts('前\n' + fence + 'js\n<script>x()</script>\n' + fence + '\n后'), [
+			{ text: '前' }, { language: 'js', code: '<script>x()</script>' }, { text: '后' }
+		]);
 	});
 });
