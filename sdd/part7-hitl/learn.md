@@ -46,3 +46,9 @@
 为什么普通的「好的」无效？`run` 在队首看到待办会返回 40902。只有 `respond` 能校验动作并消费一次性的 requestId，且不接收工具参数。关闭、过期也经过同一队列。`pending` 返回公开 Trace，客户端得不到执行游标。
 
 故障实验里，工具已经产生副作用，下一轮模型故障。旧请求再次提交得到 40903，执行次数维持 1。进程在领取后退出时也不会自动重做。外部写操作仍需业务幂等键（idempotency key）和对账机制。多进程部署前必须替换单进程队列和文件领取机制。
+
+## T34 · 把审批放进业务
+
+在同级 elpis-demo 阅读 `app/agents/review-assistant.agent.ts`、`app/prompts/review-assistant.prompt.ts` 和 `app/skills/project-catalog.skill.ts`。助手只声明 `ask_user` 和 `project-catalog`。范围选项由模型提出，查询范围由技能 Schema 再次限制，服务只向上返回 key 与 name。`config/config.default.js` 同时对通用的 `service-invoke` 开启审批，防止从另一个入口直接调用服务。
+
+跑 `_ENV=local node --test test/hitl.test.mjs`，在 `getList` 计数器上核对三次 HTTP 的结果。询问时为零，回答后停在审批时仍为零，批准后等于一。同一账号开两个页面试一试，第二次响应应得到已处理提示。
