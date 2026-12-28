@@ -32,13 +32,16 @@ async function plan(state: State, config: RunnableConfig) {
 
 async function execute(state: State, config: RunnableConfig) {
 	const deps = dependencies(config);
-	const receipts: State['receipts'] = [];
+	const receipts: State['receipts'] = [...(state.receipts ?? [])];
 	const steps: Step[] = [];
-	for (const [index, call] of state.pendingToolCalls.entries()) {
+	// 回执只覆盖已经执行的前缀。继续时直接从首个缺少回执的调用开始。
+	for (let index = receipts.length; index < state.pendingToolCalls.length; index++) {
+		const call = state.pendingToolCalls[index];
 		const result = await deps.execute(call, { round: state.iteration, index });
+		if (result.pending) return { steps, receipts, waiting: result.pending };
 		const payload = result.ok ? result.output : { error: result.error };
 		const status = result.ok ? 'ok' : 'error';
-		receipts.push({ call, payload, status });
+		receipts.push({ payload, status });
 		const delegated = result.source === 'agent';
 		const subRunId = delegated && result.ok ? (payload as { subRunId: string }).subRunId : undefined;
 		steps.push(await deps.recordStep({
@@ -55,7 +58,8 @@ async function observe(state: State, config: RunnableConfig) {
 	const deps = dependencies(config);
 	const messages: LlmMessage[] = [];
 	const steps: Step[] = [];
-	for (const { call, payload, status } of state.receipts) {
+	for (const [index, { payload, status }] of state.receipts.entries()) {
+		const call = state.pendingToolCalls[index];
 		messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(payload) });
 		steps.push(await deps.recordStep({
 			type: 'observe', name: call.function.name, round: state.iteration, node: 'observe', status, output: summary(payload)
@@ -67,7 +71,8 @@ async function observe(state: State, config: RunnableConfig) {
 export function compileAgentGraph() {
 	return new StateGraph(AgentState)
 		.addNode('plan', plan).addNode('execute', execute).addNode('observe', observe)
-		.addEdge(START, 'plan')
+		.addConditionalEdges(START, state => state.pendingToolCalls?.length ? 'execute' : 'plan', ['plan', 'execute'])
 		.addConditionalEdges('plan', state => state.pendingToolCalls.length ? 'execute' : END, ['execute', END])
-		.addEdge('execute', 'observe').addEdge('observe', 'plan').compile();
+		.addConditionalEdges('execute', state => state.waiting ? END : 'observe', [END, 'observe'])
+		.addEdge('observe', 'plan').compile();
 }

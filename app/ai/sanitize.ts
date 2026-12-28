@@ -22,3 +22,12 @@ export function publicSkillError(error: unknown): string {
 	}
 	return '技能执行失败';
 }
+
+export const SUMMARY_BYTES = 2048;
+
+export function summary(value: unknown): unknown {
+	if (value === undefined) return;
+	const safe = sanitize(value);
+	const text = JSON.stringify(safe);
+	return Buffer.byteLength(text) > SUMMARY_BYTES ? Buffer.from(text).subarray(0, SUMMARY_BYTES - 3).toString('utf8') + '…' : safe;
+}

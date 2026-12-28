@@ -1,13 +1,16 @@
-import type { AgentBlock, RunHooks, Step } from '../../../types/ai.d.ts';
+import type { AgentBlock, HumanBlock, RunHooks, Step } from '../../../types/ai.d.ts';
 import type { CheckedCall } from '../runtime/executor.ts';
 import { sanitize } from '../sanitize.ts';
 
 /** 只记录本级运行的公开内容。保留文字在各次模型调用中的位置。 */
 export class RunBlocks {
-	readonly items: AgentBlock[] = [];
+	readonly items: AgentBlock[];
 	private readonly emit?: RunHooks['onBlock'];
 
-	constructor(emit?: RunHooks['onBlock']) { this.emit = emit; }
+	constructor(emit?: RunHooks['onBlock'], previous: AgentBlock[] = []) {
+		this.emit = emit;
+		this.items = [...previous];
+	}
 
 	private async publish(block: AgentBlock) {
 		const safe = sanitize(block);
@@ -21,7 +24,14 @@ export class RunBlocks {
 
 	use(round: number, call: CheckedCall) {
 		const kind = call.source === 'agent' ? 'delegate' : call.kind;
-		return this.publish({ ...call, kind, type: 'tool_use', id: 'use:' + this.items.length, round });
+		const { callId, name, source, input } = call;
+		return this.publish({ callId, name, source, input, kind, type: 'tool_use', id: 'use:' + this.items.length, round });
+	}
+
+	async human(block: HumanBlock) {
+		// 恢复时最后一块必为当前请求。原地更新，之前的调用与文字不重复发送。
+		if (this.items.at(-1)?.id === block.id) this.items.pop();
+		await this.publish(block);
 	}
 
 	step(step: Step, callId?: string) {

@@ -34,9 +34,16 @@ export class TraceService {
 		this.active.get(runId)?.record.steps.push(sanitize(step));
 	}
 
-	attach(runId: string, blocks: Pending['blocks']): void {
+	resume(userId: string, previous: TraceRecord): string {
+		const { runId, threadId, startedAt, input, agent, steps } = previous;
+		this.active.set(runId, { userId, record: { runId, threadId, startedAt, input, agent, steps: [...steps] } });
+		return runId;
+	}
+
+	attach(runId: string, blocks: Pending['blocks'], pending?: Pending['pending']): void {
 		const entry = this.active.get(runId);
 		if (entry && blocks) entry.record.blocks = blocks;
+		if (entry && pending) entry.record.pending = pending;
 	}
 
 	async finish(runId: string, output: string, status: TraceStatus): Promise<void> {

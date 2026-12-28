@@ -5,6 +5,10 @@ const identifier = { type: 'string', pattern: '^[a-zA-Z_][a-zA-Z0-9_]*$' };
 
 const serviceInvokeTool: BuiltinToolFactory = ({ app }) => {
 	const allow = serviceAllowList(app);
+	const authorize = (input: unknown) => {
+		const { service, method } = input as { service: string; method: string };
+		return allow.has(service + '.' + method) && Object.hasOwn(app.service, service) && !(method in Object.prototype);
+	};
 	return {
 		name: 'service-invoke',
 		source: 'builtin',
@@ -13,12 +17,11 @@ const serviceInvokeTool: BuiltinToolFactory = ({ app }) => {
 			type: 'object', additionalProperties: false, required: ['service', 'method', 'args'],
 			properties: { service: identifier, method: identifier, args: { type: 'array' } }
 		},
+		authorize,
 		async execute(input) {
 			const { service, method, args } = input as { service: string; method: string; args: unknown[] };
 			const name = service + '.' + method;
-			if (!allow.has(name) || !Object.hasOwn(app.service, service) || method in Object.prototype) {
-				throw new Error('service-invoke 不允许调用 ' + name);
-			}
+			if (!authorize(input)) throw new Error('service-invoke 不允许调用 ' + name);
 			const target = app.service[service] as Record<string, unknown>;
 			const handler = target[method];
 			if (typeof handler !== 'function') throw new Error('服务方法不存在');

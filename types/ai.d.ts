@@ -130,11 +130,13 @@ export interface ToolContext extends SkillContext {
 
 export interface ToolDefinition extends Omit<SkillDefinition, 'execute'> {
 	source?: 'builtin' | 'mcp' | 'agent';
+	/** 在输入校验后、人工审批前再次检查工具自己的访问约束。 */
+	authorize?(input: unknown): boolean;
 	execute(input: unknown, ctx: ToolContext): Promise<unknown>;
 }
 
 export type BuiltinToolFactory = (deps: { app: AiAppLike }) => ToolDefinition;
-export type ToolInfo = Omit<ToolDefinition, 'execute'>;
+export type ToolInfo = Omit<ToolDefinition, 'execute' | 'authorize'>;
 export type AgentInfo = AgentDefinition;
 
 export interface ToolCatalog {
@@ -266,12 +268,13 @@ export interface RunResult {
 	steps: Step[];
 	blocks?: AgentBlock[];
 	status?: TraceStatus;
+	pending?: HumanBlock;
 }
 
 export interface AgentRunner {
 	run(agentName: string, input: string, hooks: RunHooks): Promise<RunResult>;
 }
-export type TraceStatus = 'completed' | 'limited' | 'blocked' | 'aborted' | 'error';
+export type TraceStatus = 'completed' | 'limited' | 'blocked' | 'aborted' | 'error' | 'waiting' | 'cancelled' | 'expired';
 export interface TraceRecord extends RunResult {
 	parentRunId?: string;
 	agent: string;
@@ -340,4 +343,23 @@ export interface ToolResultBlock extends CallBlock {
 	ms?: number;
 	subRunId?: string;
 }
-export type AgentBlock = TextBlock | StatusBlock | ToolUseBlock | ToolResultBlock;
+export interface HumanBlock extends BlockBase {
+	type: 'approval' | 'question';
+	requestId: string;
+	callId: string;
+	name: string;
+	prompt: string;
+	choices?: string[];
+	expiresAt: number;
+	state: 'waiting' | 'approved' | 'rejected' | 'answered' | 'cancelled' | 'expired';
+	answer?: string;
+}
+export type AgentBlock = TextBlock | StatusBlock | ToolUseBlock | ToolResultBlock | HumanBlock;
+
+export interface HitlConfig {
+	requireApproval?: string[];
+	askUser?: boolean;
+	ttlMs?: number;
+}
+export type HumanDecision = { action: 'approve' | 'reject' } | { action: 'answer'; answer: string };
+export type HumanReply = { threadId: string; requestId: string } & (HumanDecision | { action: 'cancel' });

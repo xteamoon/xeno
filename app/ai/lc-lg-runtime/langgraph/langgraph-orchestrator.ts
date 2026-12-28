@@ -3,6 +3,7 @@ import type { LangChainPlanner } from '../langchain/langchain-planner.ts';
 import { compileAgentGraph, type GraphDeps } from './agent.graph.ts';
 import type { AgentDefinition } from '../../../../types/ai.d.ts';
 import { delegateName } from '../../multi-agent/delegate.tool.ts';
+import { changed } from '../../interaction/continuation.ts';
 
 export class LangGraphOrchestrator extends AgentLifecycle {
 	protected override readonly structured = true;
@@ -36,9 +37,24 @@ export class LangGraphOrchestrator extends AgentLifecycle {
 				return message;
 			}
 		};
-		const state = await this.graph.invoke({ messages: session.messages, iteration: 0 }, {
+		const { cursor } = session;
+		if (cursor && cursor.iteration > this.maxIterations) changed();
+		const start = cursor ? {
+			messages: [...session.messages, ...cursor.messages], iteration: cursor.iteration,
+			pendingToolCalls: cursor.messages.at(-1)!.tool_calls!, receipts: cursor.receipts
+		} : { messages: session.messages, iteration: 0 };
+		const state = await this.graph.invoke(start, {
 			configurable: { deps }, signal: session.hooks.signal, recursionLimit: this.maxIterations * 3 + 3
 		});
+		if (state.waiting) {
+			return {
+				status: 'waiting', pending: state.waiting,
+				cursor: {
+					messages: state.messages.slice(session.messages.length),
+					iteration: state.iteration, receipts: state.receipts
+				}
+			};
+		}
 		return { output: state.output, status: state.limited ? 'limited' : 'completed' };
 	}
 }
