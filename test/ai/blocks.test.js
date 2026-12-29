@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { LangGraphOrchestrator } = require('../../app/ai/lc-lg-runtime/langgraph/langgraph-orchestrator.ts');
 const { Executor } = require('../../app/ai/runtime/executor.ts');
 const { TraceService } = require('../../app/ai/trace/trace.service.ts');
-const { createTurn, updateTurn, textParts } = require('../../app/pages/common/agent-turn.js');
+const { createTurn, settleTurn, updateTurn, textParts } = require('../../app/pages/common/agent-turn.js');
 const { timeline } = require('../../app/pages/common/agent-timeline.js');
 
 function fixture(plans, events) {
@@ -32,6 +32,58 @@ function fixture(plans, events) {
 }
 
 describe('公开上下文块', () => {
+	it('首个状态块提供可查证的 runId，丢失 done 也可按原轨迹收尾', async () => {
+		const { records, run } = fixture([{ content: '已保存' }], []);
+		const turn = createTurn(0, '首次提问');
+		const result = await run(turn.input, {
+			onBlock: block => updateTurn(turn, 'block', block),
+			onDelta: text => updateTurn(turn, 'delta', { text })
+		});
+		assert.equal(turn.state, 'running');
+		assert.equal(turn.runId, result.runId);
+		assert.deepEqual(result.blocks.filter(b => b.runId).map(b => b.id), ['step:0']);
+		settleTurn(turn, records.find(record => record.runId === turn.runId));
+		assert.equal(turn.state, 'done');
+		assert.equal(turn.threadId, result.threadId);
+		assert.equal(turn.text, result.output);
+		assert.equal(turn.recovered, undefined);
+	});
+
+	it('同一线程的无主请求和旧运行都要用待办原问题重建，隔离子步骤与块位置', () => {
+		const pending = { type: 'approval', id: 'a', state: 'waiting', requestId: 'new', round: 2 };
+		const record = {
+			runId: 'authorized', threadId: 'same', input: '查全部项目', output: '', steps: [],
+			blocks: [{ type: 'status', id: 's', step: 'plan', round: 2 }, pending], status: 'waiting', pending
+		};
+		for (const runId of [undefined, 'another']) {
+			const turn = createTurn(0, '只查电商项目');
+			Object.assign(turn, { runId, threadId: 'same', round: 9, pending: { requestId: 'old' } });
+			updateTurn(turn, 'step', { meta: { runId: 'child' } });
+			updateTurn(turn, 'delta', { text: '上一条' });
+			settleTurn(turn, record);
+			assert.equal(turn.input, record.input);
+			assert.equal(turn.runId, record.runId);
+			assert.equal(turn.round, 2);
+			assert.equal(turn.children.size, 0);
+			assert.deepEqual([...turn.position.keys()], ['s', 'a']);
+			assert.equal(turn.pending.requestId, 'new');
+			assert.ok(turn.recovered);
+			assert.throws(() => settleTurn(turn, { ...record, runId: 'wrong', input: undefined }));
+			assert.throws(() => settleTurn(turn, { ...record, threadId: 'other' }));
+			assert.equal(turn.runId, record.runId);
+		}
+	});
+
+	it('同一运行的人工恢复保留子任务，旧版没有 runId 的状态块仍然可用', () => {
+		const turn = createTurn(0, '旧版');
+		updateTurn(turn, 'block', { id: 's', type: 'status', step: 'plan', round: 1 });
+		updateTurn(turn, 'step', { meta: { runId: 'child' } });
+		settleTurn(turn, { runId: 'run', steps: [], output: '' });
+		settleTurn(turn, { runId: 'run', input: '已脱敏', steps: [], output: '完成' });
+		assert.equal(turn.input, '已脱敏');
+		assert.equal(turn.children.size, 1);
+		assert.equal(turn.recovered, undefined);
+	});
 	it('同名工具和跨轮相同 ID 保持先后顺序，分片不复制整段正文', async () => {
 		const call = id => ({ type: 'function', id, function: { name: 'read', arguments: '{"q":"内容","password":"must-hide"}' } });
 		const events = [];

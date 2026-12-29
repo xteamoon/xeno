@@ -327,6 +327,8 @@ export interface TextBlock extends BlockBase { type: 'text'; text: string }
 export interface StatusBlock extends BlockBase {
 	type: 'status';
 	step: 'plan' | 'observe' | 'guardrail' | 'final';
+	/** 首个状态块携带运行标识，便于终帧丢失后按原轨迹查询。 */
+	runId?: string;
 	name: string;
 	status?: Step['status'];
 }

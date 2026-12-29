@@ -5,9 +5,11 @@ import { sanitize } from '../sanitize.ts';
 /** 只记录本级运行的公开内容。保留文字在各次模型调用中的位置。 */
 export class RunBlocks {
 	readonly items: AgentBlock[];
+	private readonly runId: string;
 	private readonly emit?: RunHooks['onBlock'];
 
-	constructor(emit?: RunHooks['onBlock'], previous: AgentBlock[] = []) {
+	constructor(runId: string, emit?: RunHooks['onBlock'], previous: AgentBlock[] = []) {
+		this.runId = runId;
 		this.emit = emit;
 		this.items = [...previous];
 	}
@@ -43,6 +45,7 @@ export class RunBlocks {
 				status: status === 'ok' ? 'ok' : 'error', subRunId: step.meta?.subRunId
 			});
 		}
-		return this.publish({ type: 'status', id: 'step:' + this.items.length, step: type, round, name, status });
+		const identity = this.items.length === 0 ? { runId: this.runId } : {};
+		return this.publish({ type: 'status', id: 'step:' + this.items.length, step: type, round, name, status, ...identity });
 	}
 }

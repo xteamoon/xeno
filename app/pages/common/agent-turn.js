@@ -17,12 +17,24 @@ function upsert(turn, block) {
 }
 
 export function settleTurn(turn, data) {
+	if (turn.threadId && data.threadId && turn.threadId !== data.threadId) throw new Error('会话标识不一致');
+	// run 的 done 没有 input。pending / trace 返回原始提问，可能属于同一线程的另一次运行。
+	const hasInput = typeof data.input === 'string';
+	const changed = turn.runId ? turn.runId !== data.runId : hasInput && (!!turn.threadId || turn.input !== data.input);
+	if (changed) {
+		if (!hasInput || !data.runId) throw new Error('缺少原始运行信息');
+		// 保留响应式容器和列表位置，不能把旧问题、子任务或草稿拼到新审批上。
+		const recovered = turn.runId ? 'changed' : 'pending';
+		Object.assign(turn, createTurn(turn.id, data.input), { recovered, expiryCheck: undefined });
+	}
+	if (hasInput) turn.input = data.input;
 	turn.runId = data.runId;
 	turn.threadId = data.threadId;
 	turn.text = data.output;
 	turn.steps = data.steps;
 	turn.blocks = [...(data.blocks ?? [])];
 	turn.position = new Map(turn.blocks.map((block, i) => [block.id, i]));
+	turn.round = turn.blocks.findLast(block => block.type === 'status' && block.step === 'plan')?.round ?? 0;
 	turn.pending = data.status === 'waiting' ? data.pending : undefined;
 	turn.state = ['waiting', 'cancelled', 'expired', 'aborted', 'error', 'limited', 'blocked'].includes(data.status)
 		? data.status : 'done';
@@ -32,6 +44,10 @@ export function settleTurn(turn, data) {
 export function updateTurn(turn, event, data) {
 	if (event === 'step') acceptStep(turn, data);
 	if (event === 'block') {
+		if (data.type === 'status' && data.runId) {
+			if (turn.runId && turn.runId !== data.runId) throw new Error('运行标识不一致');
+			turn.runId = data.runId;
+		}
 		if (data.type === 'status' && data.step === 'plan') turn.round = data.round;
 		upsert(turn, data);
 	}

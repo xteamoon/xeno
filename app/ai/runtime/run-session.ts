@@ -76,7 +76,7 @@ export abstract class AgentLifecycle implements AgentRunner {
 		const runId = previous ? trace.resume(hooks.userId, previous)
 			: trace.start(hooks.userId, agentName, input, threadId, hooks.parentRunId);
 		const steps: Step[] = [...(previous?.steps ?? [])];
-		const blocks = this.structured ? new RunBlocks(hooks.onBlock, previous?.blocks) : undefined;
+		const blocks = this.structured ? new RunBlocks(runId, hooks.onBlock, previous?.blocks) : undefined;
 		let pending: HumanBlock | undefined;
 		let pause: Pause | undefined;
 		let status: TraceStatus = 'error';

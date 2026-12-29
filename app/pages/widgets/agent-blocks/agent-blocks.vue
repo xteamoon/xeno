@@ -4,8 +4,16 @@
     :class="{ readonly }"
   >
     <div
+      v-if="turn.recovered && turn.pending && !readonly"
+      class="recovered"
+      role="alert"
+    >
+      {{ turn.recovered === 'changed' ? '其他窗口已处理原请求，现已切换到新的待办。' : '此会话已有待办，已恢复上方的原始问题。' }}
+      请核对问题和操作参数。
+    </div>
+    <div
       v-for="{ step, block, depth, key, first } in rows"
-      :key="key"
+      :key="(turn.runId || '') + ':' + key"
       class="row"
       :data-step="readonly ? undefined : step?.type"
       :data-block="block?.type"
@@ -42,6 +50,7 @@
       </section>
       <HumanCard
         v-else-if="block?.type === 'approval' || block?.type === 'question'"
+        :key="block.requestId"
         :block="block"
         :interactive="!readonly && pendingId === block.requestId"
         :readonly="readonly"
@@ -128,6 +137,7 @@ function format(input) {
 
 <style scoped>
 .blocks { display: grid; gap: 10px; min-width: 0; margin-top: 12px; line-height: 1.55; }
+.recovered { padding: 10px 12px; border-left: 3px solid var(--xeno-block-line, #546881); background: var(--xeno-block-surface, #f8fafc); font-size: 13px; }
 .row { min-width: 0; overflow-wrap: anywhere; }
 .nested { border-left: 2px solid var(--xeno-block-nested-border, #c7d2fe); padding-left: 14px; }
 .child-title { display: block; font-size: 13px; color: var(--xeno-block-child-fg, #4338ca); margin-bottom: 6px; }
