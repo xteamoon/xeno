@@ -13,6 +13,20 @@ const cjsRequire = createRequire(import.meta.url);
 // 框架 pages 目录（非代码资源，经包根定位）
 const XENO_PAGES = path.resolve(PKG_ROOT, './app/pages');
 
+// dedupe 从业务根查找。file: 链接不会把框架依赖提升到业务目录，缺失时统一指向框架的包目录。
+const shared = [ 'vue-router', 'pinia', 'element-plus' ];
+export function sharedFallbacks(root: string) {
+	const aliases: Record<string, string> = {};
+	for (const name of shared) {
+		try {
+			cjsRequire.resolve(name, { paths: [root] });
+		} catch {
+			aliases[name] = path.dirname(cjsRequire.resolve(name + '/package.json'));
+		}
+	}
+	return aliases;
+}
+
 // 构造入口：entryName = 文件名（去掉 .js），value = 绝对路径
 function handleFile(file: string, entries: Record<string, string> = {}): void {
 	const entryName = path.basename(file, '.js');
@@ -48,7 +62,7 @@ export const baseConfig: UserConfig = {
 	// 模块解析（对照 webpack.base.js resolve，alias key 一字不差）
 	resolve: {
 		extensions: [ '.js', '.vue', '.less', '.css' ],
-		dedupe: [ 'vue', 'vue-router', 'pinia', 'element-plus' ],
+		dedupe: [ 'vue', ...shared ],
 		alias: (() => {
 			const aliasMap: Record<string, string> = {};
 			// blank.js 会被浏览器加载（非代码资源，经包根定位）
@@ -73,6 +87,7 @@ export const baseConfig: UserConfig = {
 			});
 
 			return {
+				...sharedFallbacks(process.cwd()),
 				'vue': cjsRequire.resolve('vue'),
 				'@babel/runtime/helpers/toConsumableArray': cjsRequire.resolve('@babel/runtime/helpers/toConsumableArray'),
 				'@babel/runtime/helpers/defineProperty': cjsRequire.resolve('@babel/runtime/helpers/defineProperty'),
