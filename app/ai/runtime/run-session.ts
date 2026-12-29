@@ -9,6 +9,7 @@ import { AiError } from '../errors.ts';
 import type { Checkpoint } from '../memory/checkpoint.ts';
 import { appendTurn, ensureThread, toLlmMessages } from '../memory/thread.ts';
 import { cleanText, sanitize } from '../sanitize.ts';
+import { TextRedactor } from '../text-redactor.ts';
 import { RunBlocks } from '../blocks/run-blocks.ts';
 import type { Continuation, Cursor, InteractionWriter, Pause, Position } from '../interaction/continuation.ts';
 import { changed, checkedCursor, resolveCard } from '../interaction/continuation.ts';
@@ -41,6 +42,25 @@ export interface Session {
 export type Answer = { output: string; status: 'completed' | 'limited' }
 	| { status: 'waiting'; pending: HumanBlock; cursor: Cursor };
 
+// 两种规划器共用公开输出边界。先交付本轮剩余正文，再公布完整块或下一步。
+function publicHooks(hooks: RunHooks): RunHooks {
+	const { onDelta, onStep, onBlock, signal } = hooks;
+	if (!onDelta) return hooks;
+	const text = new TextRedactor();
+	const send = async (part: string) => {
+		if (!part) return;
+		signal?.throwIfAborted();
+		await onDelta(part);
+		signal?.throwIfAborted();
+	};
+	return {
+		...hooks,
+		onDelta: part => send(text.write(part)),
+		onStep: async step => { await send(text.finish()); await onStep?.(step); },
+		onBlock: onBlock && (async block => { await send(text.finish()); await onBlock(block); })
+	};
+}
+
 // 一次运行的生命周期不依赖具体的循环实现。上下文全部在 run 的局部作用域里。
 export abstract class AgentLifecycle implements AgentRunner {
 	protected readonly deps: RuntimeDeps;
@@ -62,7 +82,8 @@ export abstract class AgentLifecycle implements AgentRunner {
 		return specs;
 	}
 
-	async run(agentName: string, input: string, hooks: RunHooks, continuation?: Continuation): Promise<RunResult> {
+	async run(agentName: string, input: string, client: RunHooks, continuation?: Continuation): Promise<RunResult> {
+		const hooks = publicHooks(client);
 		const { agents, trace, executor, guard } = this.deps;
 		const agent = agents.get(agentName);
 		if (!agent) throw new AiError('agent not found: ' + agentName, 40402);

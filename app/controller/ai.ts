@@ -4,6 +4,7 @@ import type { AgentInfo, HumanReply, ResponseHooks, RunHooks, RunResult, ThreadQ
 import type { RouterContext } from 'koa-router';
 import { validateInput } from '../ai/skill/validate-input.ts';
 import { publicSkillError, sanitize } from '../ai/sanitize.ts';
+import { cleanText, TextRedactor } from '../ai/text-redactor.ts';
 import type { XenoApp } from '../../types/app.ts';
 import type { LlmMessage, LlmStreamChunk } from '../../types/ai.d.ts';
 import baseControllerFactory from './base.ts';
@@ -19,13 +20,19 @@ function safeMessage(error: unknown, fallback = '模型服务暂时不可用，�
 
 async function writeChat(stream: ReturnType<typeof openSse>, chunks: AsyncIterable<LlmStreamChunk>, model: string) {
 	let output = '';
+	const redactor = new TextRedactor();
+	async function send(text: string) {
+		if (!text) return;
+		output += text;
+		await stream.send('delta', { text });
+	}
 	try {
 		for await (const { delta } of chunks) {
 			if (stream.signal.aborted) return;
 			if (!delta) continue;
-			output += delta;
-			await stream.send('delta', { text: delta });
+			await send(redactor.write(delta));
 		}
+		await send(redactor.finish());
 		await stream.send('done', { success: true, data: { output, model }, metadata: {} });
 	} catch (error) {
 		await stream.send('error', { success: false, code: 50000, message: safeMessage(error) });
@@ -190,7 +197,7 @@ export default (app: XenoApp) => class AiController extends baseControllerFactor
 				return;
 			}
 			const result = await app.ai.llm.chat(messages, { signal });
-			this.success(ctx, { output: result.message.content ?? '', model });
+			this.success(ctx, { output: cleanText(result.message.content ?? ''), model });
 		});
 	}
 };

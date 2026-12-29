@@ -32,6 +32,27 @@ function fixture(plans, events) {
 }
 
 describe('公开上下文块', () => {
+	it('分片跨越字段名和值，在公开回调前脱敏，下一轮普通文字仍按原序发送', async () => {
+		const call = { id: 'a', type: 'function', function: { name: 'read', arguments: '{}' } };
+		const { records, run } = fixture([
+			{ content: '先查 token=demo-placeholder', tool_calls: [call] },
+			{ content: '结果：正常 token' }
+		], []);
+		const live = [];
+		const boundaries = [];
+		const result = await run('继续', {
+			onDelta: part => live.push(part),
+			onBlock(block) {
+				if (block.type === 'text') boundaries.push([live.splice(0).join(''), block.text]);
+			}
+		});
+		assert.deepEqual(boundaries, [
+			['先查 token=[redacted]', '先查 token=[redacted]'], ['结果：正常 token', '结果：正常 token']
+		]);
+		assert.equal(live.length, 0);
+		assert.doesNotMatch(JSON.stringify([result, records]), /demo-placeholder/);
+	});
+
 	it('首个状态块提供可查证的 runId，丢失 done 也可按原轨迹收尾', async () => {
 		const { records, run } = fixture([{ content: '已保存' }], []);
 		const turn = createTurn(0, '首次提问');

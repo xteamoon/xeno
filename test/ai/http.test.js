@@ -214,6 +214,27 @@ describe('对话 HTTP 与 SSE', () => {
 		]);
 	});
 
+	it('普通对话、流式分片与最终正文采用同样的脱敏规则，异常不冲刷原文', async () => {
+		const { app, post } = setup();
+		const input = '收到 token=demo-placeholder, 好';
+		app.ai.llm.chat = async () => ({ message: { content: input } });
+		app.ai.llm.stream = async function* (messages) {
+			for (const delta of input) yield { delta };
+			if (messages[0].content === '中断') throw new Error('中断');
+		};
+		const plain = (await post('/api/ai/chat').send({ message: '继续' })).body;
+		assert.equal(plain.data.output, '收到 token=[redacted], 好');
+		for (const message of ['继续', '中断']) {
+			const response = await post().buffer(true).send({ message });
+			const frames = events(response);
+			assert.equal(frames.at(-1).event, message === '继续' ? 'done' : 'error');
+			assert.equal(frames.slice(0, -1).map(frame => frame.data.text).join(''), plain.data.output);
+			assert.doesNotMatch(response.text, /demo-placeholder/);
+			if (message === '继续') assert.deepEqual(frames.at(-1).data, plain);
+		}
+		await app.ai.close();
+	});
+
 	it('上游中断只发一次 error，日志和错误不含凭据', async () => {
 		const { post, logs, sign } = setup();
 		const response = await post('/api/ai/chat/stream?key=fake-query').buffer(true)

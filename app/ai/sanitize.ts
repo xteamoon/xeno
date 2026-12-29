@@ -1,12 +1,5 @@
-// 对象按键处理，文本处理常见请求头和赋值形式。业务仍应主动精简返回值。
-const secretKey = /^(?:api[-_]?key|password|passwd|secret|access[-_]?token|refresh[-_]?token|token|authorization|cookie|set-cookie|jwtsecrekey|s_sign)$/i;
-
-export function cleanText(value: string): string {
-	return value
-		.replace(/\b(?:authorization|cookie|set-cookie)\s*[:=]\s*[^\r\n]+/gi, '[redacted]')
-		.replace(/(["']?\b(?:api[-_]?key|password|passwd|secret|(?:access[-_]?|refresh[-_]?)?token|s_sign)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, '$1[redacted]')
-		.replace(/\b(?:Bearer\s+[^\s,;]+|sk-[a-z0-9_-]{6,})/gi, '[redacted]');
-}
+import { cleanText, secretKey } from './text-redactor.ts';
+export { cleanText } from './text-redactor.ts';
 
 export function sanitize<T>(value: T): T {
 	if (value === undefined) return value;
