@@ -20,7 +20,7 @@ serverStart({ name: 'my-app' });
 已有项目和下文示例使用 `require('xeno')`，可通过 npm 别名安装，保留原有代码。
 
 ```bash
-npm install xeno@npm:@xteamoon/xeno@^1.1.0
+npm install xeno@npm:@xteamoon/xeno@^1.1.1
 ```
 
 请勿直接安装未带作用域的 `xeno`，该名称属于其他项目。
@@ -38,6 +38,8 @@ npm install xeno@npm:@xteamoon/xeno@^1.1.0
 学习[框架性能与架构](sdd/part5-performance/walkthrough.md)，先跑 `node sdd/part5-performance/check.mjs` 检查校验、续问、分页和流式输出的工作量，再加 `--compare` 从 Git 导出两版做同机对照。整个实验不请求外部模型。
 
 学习[知识库精确检索](sdd/part6-retrieval/walkthrough.md)，运行 `node sdd/part6-retrieval/check.mjs`。逐项对照完整排序，观察文件共享读取、向量长度预计算和只保留前 K 名的效果。加 `--compare` 可以分别测量写入和查询。
+
+学习[人工介入与上下文分块](sdd/part7-hitl/learn.md)，从同一线程里的两次提问开始，区分会话、运行和单次授权。见[复现与验收记录](sdd/part7-hitl/walkthrough.md)。
 
 ## 安装与依赖
 
@@ -434,6 +436,8 @@ flowchart TD
 | tool.serviceInvoke.allow | 允许的 service.method | 空名单拒绝全部 |
 | store.trace | path 或 use | 每次运行一份，按用户分区 |
 | store.memory | path 或 use、maxTurns | 按用户与助手分区，默认 20 条消息 |
+| hitl | requireApproval、askUser、ttlMs | 默认关闭。工具名精确匹配，等待时间默认 15 分钟 |
+| store.interaction | path 或 use | 开启审批或询问时必填，保存私有执行位置，和公开 Trace 分开 |
 | store.vector | path 或 use、fixturesPath | 灌库只能访问配置的语料根 |
 | mcp | enabled 和 servers | 缺省不连接，单服选择 command 或 url |
 | embedding | default、models、batchSize | 默认每批 10 条，未配不注册检索工具 |
@@ -455,7 +459,10 @@ flowchart TD
 | /api/ai/tool/list | GET | 工具名、说明、Schema 和来源 |
 | /api/ai/agent/list | GET | Agent 声明与提示词摘要 |
 | /api/ai/agent/run | POST | agent、input、可选 threadId 和 resume → runId、output、steps、threadId。resume 为 true 时只续问已有 ID |
-| /api/ai/agent/run/stream | POST | 同上，step 和 delta 按产生顺序到达，done 内含完整结果 |
+| /api/ai/agent/run/stream | POST | 同上，step、delta 和终帧。可选 `blocks: true` 订阅 block 事件 |
+| /api/ai/agent/pending | POST | agent、threadId → 当前待办的公开运行记录或 null |
+| /api/ai/agent/respond | POST | agent、threadId、requestId、action → 恢复原运行。仅 answer 动作附带 answer 字段 |
+| /api/ai/agent/respond/stream | POST | 同上，可选 `blocks: true`，响应可能再次等待人工决定 |
 | /api/ai/agent/graph | GET | 实际图的节点与边 |
 | /api/ai/thread/list | POST | agent、可选 limit 和 before → items、可选 next、canDelete。每页默认 10，最多 20 |
 | /api/ai/thread/get | POST | agent、threadId → 当前消息窗口、更新时间与 revision |
@@ -465,6 +472,10 @@ flowchart TD
 | /api/eval/report | GET | 仅 demo，管理员读取最近一次报告 |
 
 同一运行时中，公开 runner 按「用户、Agent、threadId」串行执行每次根运行。等待中断不启动模型。`app.ai.threads` 的 list、get、delete 使用服务端确认的身份。缺失或无权访问的会话返回 40404，版本冲突返回 40901，队满或等候超时返回 42901。单实例适用范围、旧存储驱动和实际用例见 [Part4](sdd/part4-threads/walkthrough.md)。
+
+启用人工介入（HITL）时，根 LangGraph 可以返回 `status: 'waiting'`。客户端用 `pending.requestId` 提交 `approve`、`reject`、`answer` 或 `cancel`，不能替换工具参数。普通提问遇到待办返回 40902，重复或无效的请求标识返回 40903。遇到冲突先查当前待办，核对原问题与参数，切勿自动重发决定。
+
+前端可从 `$xenoAgentBlocks` 引入通用组件，从 `$xenoCommon/agent-turn.js` 引入状态合并函数。首个状态块带有 `runId` 时，保留它以便丢失终帧后查询 Trace。实时文本按 `delta` 追加，完整块按 `id` 更新。请勿依赖模型分片和公开事件一一对应。检索摘要可能带 `truncated` 和 `omitted`，分别表示内容有省略和未显示的来源数。
 
 Part5 在同一次明确续问内复用队首检查的窗口。默认文件驱动只缓存排序键，每个实例最近 16 个分区各最多保留 2048 条，深页超出范围时扫描目录。多个进程同时写同一目录时请换用能协调更新的业务存储。静态请求和工具规则在加载时复制，改变规则请替换声明或重建注册表。参见[逐项实验与代价](sdd/part5-performance/learn.md)。
 

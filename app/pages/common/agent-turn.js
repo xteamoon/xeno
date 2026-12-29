@@ -26,6 +26,8 @@ export function settleTurn(turn, data) {
 		// 保留响应式容器和列表位置，不能把旧问题、子任务或草稿拼到新审批上。
 		const recovered = turn.runId ? 'changed' : 'pending';
 		Object.assign(turn, createTurn(turn.id, data.input), { recovered, expiryCheck: undefined });
+	} else if (turn.pending?.requestId !== data.pending?.requestId) {
+		turn.recovered = undefined;
 	}
 	if (hasInput) turn.input = data.input;
 	turn.runId = data.runId;

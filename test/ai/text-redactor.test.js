@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
-const { TextRedactor, cleanText } = require('../../app/ai/text-redactor.ts');
+const { TextRedactor, cleanText, createDeltaRedactor } = require('../../app/ai/text-redactor.ts');
 
-function stream(parts) {
-	const redactor = new TextRedactor();
+function stream(parts, create = () => new TextRedactor()) {
+	const redactor = create();
 	return parts.map(part => redactor.write(part)).join('') + redactor.finish();
 }
 
@@ -24,8 +24,10 @@ describe('公开文本脱敏', () => {
 		]) {
 			assert.equal(cleanText(raw), safe);
 			assert.equal(stream([...raw]), safe);
+			assert.equal(stream([...raw], createDeltaRedactor), safe);
 			for (let i = 0; i <= raw.length; i++) {
 				assert.equal(stream([raw.slice(0, i), '', raw.slice(i)]), safe, raw + ' @' + i);
+				assert.equal(stream([raw.slice(0, i), '', raw.slice(i)], createDeltaRedactor), safe, raw + ' @' + i);
 			}
 		}
 	});
@@ -42,5 +44,28 @@ describe('公开文本脱敏', () => {
 		assert.equal(a.write('; 后面的文字'), '; 后面的文字');
 		assert.equal(a.finish(), '');
 		assert.equal(a.write('新一轮'), '新一轮');
+	});
+
+	it('公开流边界合并短块歧义尾部不拆出多余 delta，普通首帧和长句不整段阻塞', () => {
+		for (const text of ['答B', '答A', '答C', '答J', '答P', '答R', '答S', '答T', '选项B']) {
+			const sink = createDeltaRedactor();
+			const frames = [sink.write(text), sink.finish()].filter(Boolean);
+			assert.deepEqual(frames, [text]);
+		}
+		const normal = createDeltaRedactor();
+		assert.equal(normal.write('普通中文首帧'), '普通中文首帧');
+		assert.equal(normal.write('，继续输出。'), '，继续输出。');
+		assert.equal(normal.finish(), '');
+
+		const long = createDeltaRedactor();
+		const body = '这是一段足够长的普通中文内容，不应因末尾歧义字母阻塞。';
+		assert.equal(long.write(body + 'to'), body);
+		assert.equal(long.write('ken=fixture-value'), 'token=[redacted]');
+		assert.equal(long.finish(), '');
+
+		const secret = createDeltaRedactor();
+		assert.equal(secret.write('答B'), '');
+		assert.equal(secret.write('earer fixture-value'), '答[redacted]');
+		assert.equal(secret.finish(), '');
 	});
 });

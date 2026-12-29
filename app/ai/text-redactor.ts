@@ -14,6 +14,7 @@ for (const key of [...names, 'bearer', 'sk-']) {
 const tail = new RegExp(String.raw`\b(?:(?:${names.join('|')})["']?\s*|sk-[\w-]{0,5}|${[...prefixes].join('|')})$`, 'i');
 const mask = '[redacted]';
 const boundary = { line: /[\r\n]/g, token: /[\s,;}]/g, bearer: /[\s,;]/g, key: /[^\w-]/g };
+const STAGE_LIMIT = 16;
 
 /** 一次模型回复一个实例。只延迟可能构成字段名的尾部，敏感值直接跳过，不保存或反复扫描。 */
 export class TextRedactor {
@@ -24,6 +25,10 @@ export class TextRedactor {
 	private hidden?: keyof typeof boundary;
 	private quote = '';
 	private escaped = false;
+
+	get pending(): boolean {
+		return Boolean(this.prefix || this.spaces);
+	}
 
 	write(delta: string): string {
 		if (!delta) return '';
@@ -105,6 +110,29 @@ export class TextRedactor {
 		this.escaped = this.word = false;
 		return remaining;
 	}
+}
+
+/** 公开流交付边界：复用单一 TextRedactor，仅在仍有歧义尾部且暂存正文极短时合并，避免把短块拆成多条 delta。 */
+export function createDeltaRedactor() {
+	const redactor = new TextRedactor();
+	let staged = '';
+	return {
+		write(delta: string): string {
+			const part = redactor.write(delta);
+			if (redactor.pending && staged.length + part.length <= STAGE_LIMIT) {
+				staged += part;
+				return '';
+			}
+			const out = staged + part;
+			staged = '';
+			return out;
+		},
+		finish(): string {
+			const out = staged + redactor.finish();
+			staged = '';
+			return out;
+		}
+	};
 }
 
 export function cleanText(value: string): string {

@@ -31,6 +31,8 @@
 | `eval/` | 提供可在业务侧复用的断言函数 | T11 |
 | `lc-lg-runtime/` | 用 LangChain 规划、LangGraph 编排 | T12 |
 | `multi-agent/` | 把子 Agent 封装成可委派的工具 | T13 |
+| `blocks/` | 组织公开文字、调用、回执和人工交互块 | T31 |
+| `interaction/` | 在调用前按策略暂停，核对身份后领取并恢复待办 | T32、T33 |
 
 ## 两条可以跟踪的路径
 
@@ -39,7 +41,7 @@
 
 ## T14 · 从一次点击反查实现
 
-在 [业务输入框](../../../elpis-demo/app/pages/widgets/agent-chat/agent-chat.vue) 的 send 下断点，问「查询 jd 项目配置」。先展开 Network 的 POST 请求体，再看 EventStream。普通 chat 可以直接问模型，实验室页面走 agent/run/stream，因此进入图编排和工具链。想单独学模型协议时从 [T2](../../sdd/part3-agent/lessons/T2.md) 开始。
+在 [业务对话逻辑](../../../elpis-demo/app/pages/widgets/agent-chat/use-agent-chat.js) 的 send 下断点，问「查询 jd 项目配置」。先展开 Network 的 POST 请求体，再看 EventStream。普通 chat 可以直接问模型，实验室页面走 agent/run/stream，因此进入图编排和工具链。想单独学模型协议时从 [T2](../../sdd/part3-agent/lessons/T2.md) 开始。
 
 ```mermaid
 sequenceDiagram
@@ -78,7 +80,8 @@ sequenceDiagram
 | [index.ts](index.ts) | 为一次应用启动组装全部实例，异步工作归 ready，资源回收归 close | 为什么配置已经可用，logger 仍要晚一点读 |
 | [definitions.ts](definitions.ts) | 递归发现业务定义并检查重复和格式 | 同名定义如何在流量进入前失败 |
 | [errors.ts](errors.ts) | 定义可以公开的错误和业务码 | 控制器为何只放行受控消息 |
-| [sanitize.ts](sanitize.ts) | 屏蔽敏感键和常见凭据文本，收窄技能异常 | 工具返回的 token 会变成什么 |
+| [sanitize.ts](sanitize.ts) | 屏蔽敏感键、收窄技能异常、给检索摘要分配字节预算 | 四条来源怎样保留标识、分数和顺序 |
+| [text-redactor.ts](text-redactor.ts) | 对完整文本与流式分片应用凭据过滤 | 字段名和值分两次到达时可以先发送哪些字 |
 | [http/sse.ts](http/sse.ts) | 管理响应断开、背压、空行分帧与唯一终止事件 | 为什么观察响应 close 而非请求读完 |
 | [llm/llm.gateway.ts](llm/llm.gateway.ts) | 将 chat 与 stream 分发到对应模型 | 默认别名在哪一步被替换 |
 | [llm/internal/load-llm-config.ts](llm/internal/load-llm-config.ts) | 按应用缓存实例、加载 use 或校验兼容配置 | 占位密钥如何阻止外发 |
@@ -96,6 +99,7 @@ sequenceDiagram
 | [tool/internal/load-tool-config.ts](tool/internal/load-tool-config.ts) | 从业务配置构造服务方法白名单 | 未配置能调用哪些服务 |
 | [tool/builtin/service-invoke.tool.ts](tool/builtin/service-invoke.tool.ts) | 按 service.method 精确授权，用 Reflect.apply 保留方法的 this | project.getList 的 args 为何是数组 |
 | [tool/builtin/retrieve.tool.ts](tool/builtin/retrieve.tool.ts) | 仅接受 query，裁剪检索结果 | 为什么看不到向量或 topK 参数 |
+| [tool/builtin/ask-user.tool.ts](tool/builtin/ask-user.tool.ts) | 提供自由回答与选项问题的输入契约 | 为什么不能直接 execute 得到用户决定 |
 
 ### 自研循环和共用生命周期
 
@@ -107,6 +111,19 @@ sequenceDiagram
 | [runtime/orchestrator.ts](runtime/orchestrator.ts) | 自研 for 循环，保留给 nativeOrchestrator | 工具回执何时回到消息数组 |
 | [runtime/run-session.ts](runtime/run-session.ts) | 两种编排共用的运行边界，组消息、校验、挂钩、收尾 | finally 为什么只保存本级 Trace |
 | [trace/trace.service.ts](trace/trace.service.ts) | 按 runId 跟踪活跃运行，记录步骤归属并结束时落盘 | 子 step 如何找到所属 runId |
+
+### 人工介入和展示
+
+| 文件 | 负责什么 | 跟踪时看什么 |
+| --- | --- | --- |
+| [blocks/run-blocks.ts](blocks/run-blocks.ts) | 发布本级运行的状态、文字、工具与人工交互块 | 首个状态块为何提前提供 runId |
+| [interaction/policy.ts](interaction/policy.ts) | 校验策略，按工具名决定审批或询问 | 默认关闭与过期时间在哪里定义 |
+| [interaction/session-executor.ts](interaction/session-executor.ts) | 在授权和参数校验后暂停，或应用本次决定 | 同名的下一次调用为何还要审批 |
+| [interaction/continuation.ts](interaction/continuation.ts) | 检查恢复位置、上下文大小、卡片和原始参数 | 为什么只比较 callId 不够 |
+| [interaction/hitl.service.ts](interaction/hitl.service.ts) | 排队查找、验证并领取待办，处理取消和过期 | 第二个窗口提交时为何不能再执行 |
+| [store/file-interaction.store.ts](store/file-interaction.store.ts) | 按用户、助手、线程保存或删除执行位置 | 领取后进程退出为什么需要人工核查 |
+| [前端归并器](../pages/common/agent-turn.js) · [时间线](../pages/common/agent-timeline.js) | 按运行、轮次和块标识组织页面 | 同线程不同运行时，哪些状态要重建 |
+| [展示组件](../pages/widgets/agent-blocks/agent-blocks.vue) · [工具回执](../pages/widgets/agent-blocks/tool-call-card.vue) | 渲染正文、人工卡片与来源，支持业务插槽 | 聊天和只读回放的操作权限在哪里分开 |
 
 ### 当前 Agent 决策与编排
 
@@ -172,3 +189,7 @@ sequenceDiagram
 ## Part6 · 一次检索要算多少次
 
 从[内置工具](tool/builtin/retrieve.tool.ts)进入[检索器](rag/retriever.ts)，跟到[文件驱动](store/file-vector.store.ts)。两个问题可以共用同一版文档和长度。各自的问题向量、候选、结果和停止信号互相独立。用[取消实验](../../test/ai/retrieve-cancel.test.js)观察一批扫描结束后的调度，再跑[五个工作量检查](../../sdd/part6-retrieval/check.mjs)，对照[完整排序与前 K 名](../../sdd/part6-retrieval/walkthrough.md)的正确性和读写成本。
+
+## Part7 · 等待与恢复
+
+从同一次工具调用出发，沿[执行前检查](interaction/session-executor.ts)、[领取与恢复](interaction/hitl.service.ts)和[页面卡片](../pages/widgets/agent-blocks/human-card.vue)追踪 `requestId`。对照[学习记录](../../sdd/part7-hitl/learn.md)区分记忆、轨迹和执行位置，再看[验收记录](../../sdd/part7-hitl/walkthrough.md)。

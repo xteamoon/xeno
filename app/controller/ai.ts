@@ -4,7 +4,7 @@ import type { AgentInfo, HumanReply, ResponseHooks, RunHooks, RunResult, ThreadQ
 import type { RouterContext } from 'koa-router';
 import { validateInput } from '../ai/skill/validate-input.ts';
 import { publicSkillError, sanitize } from '../ai/sanitize.ts';
-import { cleanText, TextRedactor } from '../ai/text-redactor.ts';
+import { cleanText, createDeltaRedactor } from '../ai/text-redactor.ts';
 import type { XenoApp } from '../../types/app.ts';
 import type { LlmMessage, LlmStreamChunk } from '../../types/ai.d.ts';
 import baseControllerFactory from './base.ts';
@@ -20,7 +20,7 @@ function safeMessage(error: unknown, fallback = '模型服务暂时不可用，�
 
 async function writeChat(stream: ReturnType<typeof openSse>, chunks: AsyncIterable<LlmStreamChunk>, model: string) {
 	let output = '';
-	const redactor = new TextRedactor();
+	const redactor = createDeltaRedactor();
 	async function send(text: string) {
 		if (!text) return;
 		output += text;

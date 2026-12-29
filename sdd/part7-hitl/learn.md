@@ -52,3 +52,26 @@
 在同级 elpis-demo 阅读 `app/agents/review-assistant.agent.ts`、`app/prompts/review-assistant.prompt.ts` 和 `app/skills/project-catalog.skill.ts`。助手只声明 `ask_user` 和 `project-catalog`。范围选项由模型提出，查询范围由技能 Schema 再次限制，服务只向上返回 key 与 name。`config/config.default.js` 同时对通用的 `service-invoke` 开启审批，防止从另一个入口直接调用服务。
 
 跑 `_ENV=local node --test test/hitl.test.mjs`，在 `getList` 计数器上核对三次 HTTP 的结果。询问时为零，回答后停在审批时仍为零，批准后等于一。同一账号开两个页面试一试，第二次响应应得到已处理提示。
+
+## T35 · 同一个工具为什么需要四个标识
+
+用两个窗口打开同一段会话。在 A 输入「查全部项目」，停在审批卡。在 B 输入「只查电商项目」。先预测服务器会接受哪条请求，再对照[前端归并器](../../app/pages/common/agent-turn.js)、[人工卡片](../../app/pages/widgets/agent-blocks/human-card.vue)和[服务端领取点](../../app/ai/interaction/hitl.service.ts)。
+
+| 标识 | 负责回答的问题 | 两个窗口里观察什么 |
+| --- | --- | --- |
+| threadId | 在哪一段会话中 | 两个窗口相同。一个线程可容纳多次运行 |
+| runId | 对应哪次提问 | A 的原问题和审批必须一起恢复。B 被拒绝的提问不能变成审批标题 |
+| round + callId | 这次运行的哪次调用 | 模型可以跨轮复用调用标识。用轮次把输入和结果配对 |
+| requestId | 点击可消费哪张待办 | A 处理完后发起新调用，B 再点旧按钮不能执行新调用 |
+
+`block.id` 则是组件的更新键。用 [Map](../../app/pages/common/agent-turn.js) 保存块到数组下标的映射，流式追加时无需搜索全部块。完成帧到达后按完整块列表重建一次索引。切换到另一运行时，还要重置子任务和轮次。只读回放不显示提交操作。
+
+## T36 · 从丢失的终帧理解提交时机
+
+1. [首次计划](../../app/ai/blocks/run-blocks.ts) 发出的状态块携带 runId。它证明运行已经开始，尚不能证明记忆已经写入。
+2. [生命周期](../../app/ai/runtime/run-session.ts) 在正常完成时先保存问答，再写 Trace，随后控制器发送 done。只丢失最后的 done 时，服务端可能已经完成这两次写入。
+3. [业务恢复逻辑](../../../elpis-demo/app/pages/widgets/agent-chat/use-agent-chat.js) 先查待办。没有待办且已收到 runId 时，按该标识读取轨迹。使用同一线程继续提问，观察模型历史末尾的 user、assistant、user。断开时不要自动重放决定。
+
+再做两个对照。把模拟的 `token=` 和示例值放到不同分片，检查 [公开文本过滤](../../app/ai/text-redactor.ts) 在浏览器收到 delta 前已经处理敏感值。把检索结果换成四条各 500 个汉字的正文，分别检查模型消息、[展示摘要](../../app/ai/sanitize.ts)和[来源组件](../../app/pages/widgets/agent-blocks/tool-call-card.vue)。四段正文仅汉字就占 6000 个 UTF-8 字节，超过 2048 字节展示预算。保留结构后，页面仍能显示来源和分数。
+
+[复现步骤与验收结果](walkthrough.md)

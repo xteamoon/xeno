@@ -32,6 +32,33 @@ function fixture(plans, events) {
 }
 
 describe('公开上下文块', () => {
+	it('单次发出答B等短句只产生一条 delta，跨分片 Bearer 仍脱敏', async () => {
+		const { Orchestrator } = require('../../app/ai/runtime/orchestrator.ts');
+		const { Planner } = require('../../app/ai/runtime/planner.ts');
+		const chunks = [['答B'], ['答B', 'earer fixture-value']];
+		const runner = new Orchestrator({
+			planner: new Planner({ async *stream() { for (const delta of chunks.shift()) yield { delta }; } }),
+			agents: { get: name => ({ name, skills: [], tools: [] }) },
+			skills: { toToolsPayload: () => [], get: () => undefined },
+			tools: { get: () => undefined },
+			trace: new TraceService(() => ({ save: async () => {} })),
+			executor: new Executor({ app: {}, skills: { get: () => undefined }, tools: { get: () => undefined } })
+		});
+		const events = [];
+		const deltas = [];
+		const first = await runner.run('demo', 'B', {
+			userId: 'a', onStep: () => events.push('step'), onDelta: text => { events.push('delta'); deltas.push(text); }
+		});
+		assert.deepEqual(events, ['step', 'delta', 'step']);
+		assert.deepEqual(deltas, ['答B']);
+		assert.equal(first.output, '答B');
+
+		const secondDeltas = [];
+		const second = await runner.run('demo', 'B2', { userId: 'a', onDelta: text => secondDeltas.push(text) });
+		assert.equal(secondDeltas.join(''), '答[redacted]');
+		assert.equal(second.output, '答[redacted]');
+	});
+
 	it('分片跨越字段名和值，在公开回调前脱敏，下一轮普通文字仍按原序发送', async () => {
 		const call = { id: 'a', type: 'function', function: { name: 'read', arguments: '{}' } };
 		const { records, run } = fixture([
@@ -92,6 +119,11 @@ describe('公开上下文块', () => {
 			assert.throws(() => settleTurn(turn, { ...record, runId: 'wrong', input: undefined }));
 			assert.throws(() => settleTurn(turn, { ...record, threadId: 'other' }));
 			assert.equal(turn.runId, record.runId);
+			// 同一运行进入后续审批或完成时清除跨运行切换提示。
+			const nextPending = { ...pending, id: 'b', requestId: 'next-step' };
+			settleTurn(turn, { ...record, blocks: [...record.blocks, nextPending], pending: nextPending });
+			assert.equal(turn.recovered, undefined);
+			assert.equal(turn.pending.requestId, 'next-step');
 		}
 	});
 

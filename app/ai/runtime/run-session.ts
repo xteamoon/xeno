@@ -9,7 +9,7 @@ import { AiError } from '../errors.ts';
 import type { Checkpoint } from '../memory/checkpoint.ts';
 import { appendTurn, ensureThread, toLlmMessages } from '../memory/thread.ts';
 import { cleanText, sanitize } from '../sanitize.ts';
-import { TextRedactor } from '../text-redactor.ts';
+import { createDeltaRedactor } from '../text-redactor.ts';
 import { RunBlocks } from '../blocks/run-blocks.ts';
 import type { Continuation, Cursor, InteractionWriter, Pause, Position } from '../interaction/continuation.ts';
 import { changed, checkedCursor, resolveCard } from '../interaction/continuation.ts';
@@ -46,7 +46,7 @@ export type Answer = { output: string; status: 'completed' | 'limited' }
 function publicHooks(hooks: RunHooks): RunHooks {
 	const { onDelta, onStep, onBlock, signal } = hooks;
 	if (!onDelta) return hooks;
-	const text = new TextRedactor();
+	const text = createDeltaRedactor();
 	const send = async (part: string) => {
 		if (!part) return;
 		signal?.throwIfAborted();
