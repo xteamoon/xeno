@@ -219,6 +219,12 @@ export interface VectorRecord {
 	meta?: Record<string, unknown>;
 }
 export interface VectorHit extends Omit<VectorRecord, 'embedding'> { score: number }
+/** 检索工具的公开摘要。超出展示预算时保留有序的来源与分数。 */
+export interface RetrievalSummary {
+	hits: Pick<VectorHit, 'docId' | 'text' | 'score'>[];
+	truncated?: boolean;
+	omitted?: number;
+}
 export interface VectorStore {
 	replaceAll(records: VectorRecord[]): Promise<void>;
 	query(embedding: number[], topK: number, signal?: AbortSignal): Promise<VectorHit[]>;

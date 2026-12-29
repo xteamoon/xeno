@@ -55,6 +55,11 @@
         <p>{{ hit.text }}</p>
       </div>
       <span v-if="!hits.length">没有检索到资料</span>
+      <span v-else-if="step.output.truncated">
+        仅展示检索摘要<template v-if="step.output.omitted">
+          ，另有 {{ step.output.omitted }} 条来源未展示
+        </template>
+      </span>
     </div>
     <div
       v-else-if="resultOnly && step.status === 'error' && step.output?.error"
@@ -100,6 +105,7 @@ const childLink = computed(() => {
 });
 const custom = computed(() => props.resultOnly && Boolean(props.hasCustomResult?.(props.step)));
 const hits = computed(() => props.resultOnly && Array.isArray(props.step.output?.hits)
+	&& Object.keys(props.step.output).every(key => ['hits', 'truncated', 'omitted'].includes(key))
 	&& props.step.output.hits.every(hit => typeof hit?.docId === 'string' && typeof hit?.text === 'string')
 	? props.step.output.hits : undefined);
 const fields = computed(() => ['input', 'output'].filter(key => props.step[key] !== undefined
