@@ -2,6 +2,37 @@ import md5 from 'md5';
 import axios from 'axios';
 import { ElMessage } from 'element-plus';
 
+const formatQueryValue = (val) => {
+	if (val instanceof Date) {
+		return val.toISOString();
+	}
+	if (val !== null && typeof val === 'object') {
+		return JSON.stringify(val);
+	}
+	return String(val);
+};
+
+// 保持与 axios 0.19 query 序列化约定一致（嵌套对象与对象数组按 JSON 字符串传递，不修改入参）
+const normalizeQuery = (query) => {
+	if (!query || query instanceof URLSearchParams || typeof query !== 'object') {
+		return query;
+	}
+	const params = new URLSearchParams();
+	for (const [key, val] of Object.entries(query)) {
+		if (val === null || val === undefined) {
+			continue;
+		}
+		if (Array.isArray(val)) {
+			for (const item of val) {
+				params.append(`${key}[]`, formatQueryValue(item));
+			}
+		} else {
+			params.append(key, formatQueryValue(val));
+		}
+	}
+	return params;
+};
+
 /**
  * 前端封装的 curl 方法
  * @params options 请求参数
@@ -25,7 +56,7 @@ const curl = ({
 		s_t: st,
 		s_sign: md5(`${signKey}_${st}`)
 	}
-	if (url.indexOf('/api/proj/') > -1 && window.projKey) {
+	if (url.indexOf('/api/proj/') > -1 && typeof window !== 'undefined' && window.projKey) {
 		dtoHeaders.proj_key = window.projKey;
 	}
 
@@ -33,7 +64,7 @@ const curl = ({
 	const ajaxStting = {
 		url,
 		method,
-		params: query,
+		params: normalizeQuery(query),
 		data,
 		responseType,
 		timeout,
@@ -70,9 +101,9 @@ const curl = ({
 		const { data, metadata } = resData;
 		return Promise.resolve({ success, data, metadata });
 	}).catch((error) => {
-		const { message } = error;
+		const message = error?.message || '';
 
-		if (message.match(/timeout/)) {
+		if (error?.code === 'ECONNABORTED' || error?.code === 'ETIMEDOUT' || message.match(/timeout/i)) {
 			return Promise.resolve({
 				message: 'Request Timeout',
 				code: 504

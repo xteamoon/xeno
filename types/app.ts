@@ -3,8 +3,7 @@
  */
 import type Koa from 'koa';
 import type { AiRuntime } from './ai.d.ts';
-// knex 0.19 的类型是 export = Knex（函数 + 接口 + 命名空间）
-import type Knex from 'knex';
+import type { Knex } from 'knex';
 
 // 环境判断（xeno-core/utils/env.ts）
 export interface XenoEnv {

@@ -1,4 +1,4 @@
-import type KoaRouter from 'koa-router';
+import type KoaRouter from '@koa/router';
 import type viewControllerFactory from '../controller/view.ts';
 import type { XenoApp } from '../../types/app.ts';
 
@@ -10,5 +10,5 @@ export default (app: XenoApp, router: KoaRouter): void => {
 	// 用户输入 http://ip:port/view/xxx 能渲染出对应的页面
 	router.get('/view/:page', viewController.renderPage.bind(viewController));
 	// 用户输入 http://ip:port/view/xxx/xx/xx/* 能渲染出对应的页面
-	router.get('/view/:page/*', viewController.renderPage.bind(viewController));
+	router.get('/view/:page/{*rest}', viewController.renderPage.bind(viewController));
 };

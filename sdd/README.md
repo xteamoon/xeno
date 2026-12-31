@@ -16,7 +16,7 @@
 | 性能与架构 | [需求](part5-performance/spec.md) · [开源对照与方案](part5-performance/plan.md) · [任务板](part5-performance/tasks.md) · [施工单](part5-performance/steps.md) · [学习路线](part5-performance/learn.md) · [实测与复现](part5-performance/walkthrough.md) |
 | 精确检索 | [需求](part6-retrieval/spec.md) · [开源对照与方案](part6-retrieval/plan.md) · [任务板](part6-retrieval/tasks.md) · [施工单](part6-retrieval/steps.md) · [学习路线](part6-retrieval/learn.md) · [实测与复现](part6-retrieval/walkthrough.md) |
 | 人工介入与上下文分块 | [需求](part7-hitl/spec.md) · [开源对照与方案](part7-hitl/plan.md) · [任务板](part7-hitl/tasks.md) · [施工单](part7-hitl/steps.md) · [学习路线](part7-hitl/learn.md) · [实测与复现](part7-hitl/walkthrough.md) |
-| 依赖治理与页面体积 | [需求](part8-deps-bundle/spec.md) · [方案](part8-deps-bundle/plan.md) · [任务板](part8-deps-bundle/tasks.md) · [施工单](part8-deps-bundle/steps.md) |
+| 依赖治理与页面体积 | [需求](part8-deps-bundle/spec.md) · [方案](part8-deps-bundle/plan.md) · [任务板](part8-deps-bundle/tasks.md) · [施工单](part8-deps-bundle/steps.md) · [学习路线](part8-deps-bundle/learn.md) · [实测与复现](part8-deps-bundle/walkthrough.md) |
 
 > 原「Part2 · Nest」已取消：服务端保持 Koa，Part2 改为 JavaScript → TypeScript（Node 原生类型剥离），Part3 在其之上只做 Agent。
 

@@ -20,10 +20,16 @@ serverStart({ name: 'my-app' });
 已有项目和下文示例使用 `require('xeno')`，可通过 npm 别名安装，保留原有代码。
 
 ```bash
-npm install xeno@npm:@xteamoon/xeno@^1.1.1
+npm install xeno@npm:@xteamoon/xeno@^1.2.0
 ```
 
 请勿直接安装未带作用域的 `xeno`，该名称属于其他项目。
+
+### 从 1.1.x 更新
+
+- 使用 Node 22.18+ 或 Node 24。业务项目自行声明使用的工具和库，例如 `nodemon`、`jsonwebtoken`、`generate-password`、`moment` 和 `echarts`。检查业务清单可避免本地安装恰好有这些包，部署时却找不到。
+- 更新后重新执行业务项目的 `npm run build:prod`，将新模板与配套的带哈希资源一起部署。生产构建按入口共享依赖，旧部署脚本若指定了 `vendor` 或 `common` 文件名，改用本次生成的模板。页头复用 Koa 现有的 `/static/logo.png`。
+- Element Plus 继续使用原来的 2.x 范围和全局注册方式。框架源码锁文件与业务锁文件分别决定各自的安装版本。业务项目升级时保留其锁文件。
 
 ## 源码仓库中的学习资料
 
@@ -40,6 +46,8 @@ npm install xeno@npm:@xteamoon/xeno@^1.1.1
 学习[知识库精确检索](sdd/part6-retrieval/walkthrough.md)，运行 `node sdd/part6-retrieval/check.mjs`。逐项对照完整排序，观察文件共享读取、向量长度预计算和只保留前 K 名的效果。加 `--compare` 可以分别测量写入和查询。
 
 学习[人工介入与上下文分块](sdd/part7-hitl/learn.md)，从同一线程里的两次提问开始，区分会话、运行和单次授权。见[复现与验收记录](sdd/part7-hitl/walkthrough.md)。
+
+学习[依赖治理与页面体积](sdd/part8-deps-bundle/learn.md)，追踪一次登录页为什么下载了编辑器。用[对照实验](sdd/part8-deps-bundle/walkthrough.md)分别核实生产依赖、完整构建与实际页面请求。
 
 ## 安装与依赖
 
@@ -370,7 +378,7 @@ npm run build:prod   # _ENV=production node build.js
 | alias | `$xeno*` / `$business*`，缺失 fallback `libs/blank.js` | key 一字不差；fallback `app/vite/libs/blank.js`；新增 `dedupe: ['vue', 'element-plus']` |
 | tpl | HtmlWebpackPlugin 注入 bundle | 自研 `xeno-tpl-plugin`：dev 写 9002 绝对 URL（`@vite/client` + 入口），prod 写 `/dist/prod/` 产物 |
 | dev 双进程 | Express :9002 + dev/hot middleware | `vite.createServer` :9002，原生 ESM + HMR |
-| 生产产物 | `js/[name]_[chunkhash].bundle.js`、`css/` | `js/[name]-[hash].js`、`css/`，`manualChunks` 拆 vendor / common |
+| 生产产物 | `js/[name]_[chunkhash].bundle.js`、`css/` | `js/[name]-[hash].js`、`css/`，Rollup 按入口依赖图自动拆分，模板依次引入静态依赖的样式 |
 | CommonJS | 可混用 `require` / `module.exports` | 框架页面改为 `import`；业务扩展文件的 `module.exports = X` 由 `xeno-cjs-plugin` 转为 `export default` |
 | 全局注入 | ProvidePlugin（`Vue` / `axios` / `_`） | 无，需显式 `import` |
 | `frontendBuild` API | `frontendBuild(env)` | 不变 |

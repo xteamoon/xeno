@@ -1,5 +1,4 @@
-import knex from 'knex';
-import type Knex from 'knex';
+import knex, { type Knex } from 'knex';
 import type { XenoApp } from '../../types/app.ts';
 
 /**

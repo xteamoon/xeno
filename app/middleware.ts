@@ -1,9 +1,9 @@
 import path from 'node:path';
 import type { Middleware } from 'koa';
 import koaStatic from 'koa-static';
-import koaNunjucks from 'koa-nunjucks-2';
 import bodyParser from 'koa-bodyparser';
 import { PKG_ROOT } from '../xeno-core/utils/pkg-root.ts';
+import createTemplateMiddleware from '../xeno-core/utils/template.ts';
 import type { XenoApp } from '../types/app.ts';
 
 export default (app: XenoApp): void => {
@@ -12,14 +12,7 @@ export default (app: XenoApp): void => {
 	app.use(koaStatic(path.resolve(process.cwd(), './app/public')));
 
 	// 模板渲染引擎
-	app.use(koaNunjucks({
-		ext: 'tpl',
-		path: path.resolve(process.cwd(), './app/public'),
-		nunjucksConfig: {
-			noCache: true,
-			trimBlocks: true
-		}
-	}));
+	app.use(createTemplateMiddleware(path.resolve(process.cwd(), './app/public')));
 
 	// 引入 ctx.body 解析中间件
 	// 原 JS 写的是 formList: '1000mb'（拼写错误，koa-bodyparser 不识别，实际一直是默认上限）

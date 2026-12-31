@@ -1,7 +1,7 @@
 import path from 'node:path';
-import glob from 'glob';
 import _ from 'lodash';
 import loadModule from '../xeno-core/utils/load-module.ts';
+import { globFiles } from '../xeno-core/utils/scan-files.ts';
 import type { XenoApp } from '../types/app.ts';
 
 // model / project 配置结构（字段说明见 README「model配置」）
@@ -77,7 +77,7 @@ export default (app: XenoApp): ModelItem[] => {
 
 	// 遍历当前文件夹，构造模型数据结构，挂载到 modelList 上（支持 .js / .ts）
 	const modelPath = path.resolve(process.cwd(), './model');
-	const fileList = glob.sync(path.resolve(modelPath, './**/*.{js,ts}')).filter(file => !file.endsWith('.d.ts'));
+	const fileList = globFiles(modelPath, '**/*.{js,ts}', { excludeDts: true });
 	fileList.forEach(file => {
 		if (/\/index\.(js|ts)$/.test(file)) { return; }
 

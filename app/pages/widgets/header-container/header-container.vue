@@ -4,7 +4,7 @@
 			<el-row type="flex" align="middle" class="header-row">
 				<!-- 左上方 title -->
 				<el-row type="flex" align="middle" class="title-panel">
-					<img src="./asserts/logo.png" class="logo"/>
+					<img :src="logoUrl" class="logo"/>
 					<el-row class="text">{{title}}</el-row>
 				</el-row>
 				<!-- 插槽：菜单区域 -->
@@ -29,6 +29,7 @@
 
 <script setup>
 import BusinessHeaderConfig from '$businessHeaderConfig';
+const logoUrl = '/static/logo.png';
 defineProps({
 	title: String
 });

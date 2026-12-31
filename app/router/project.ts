@@ -1,4 +1,4 @@
-import type KoaRouter from 'koa-router';
+import type KoaRouter from '@koa/router';
 import type projectControllerFactory from '../controller/project.ts';
 import type { XenoApp } from '../../types/app.ts';
 

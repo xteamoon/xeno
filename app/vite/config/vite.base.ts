@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import glob from 'glob';
 import vue from '@vitejs/plugin-vue';
 import type { UserConfig } from 'vite';
 import xenoTplPlugin from '../plugins/xeno-tpl-plugin.ts';
 import xenoCjsPlugin from '../plugins/xeno-cjs-plugin.ts';
 import { PKG_ROOT } from '../../../xeno-core/utils/pkg-root.ts';
+import { globFiles } from '../../../xeno-core/utils/scan-files.ts';
 
 const cjsRequire = createRequire(import.meta.url);
 
@@ -37,15 +37,13 @@ function handleFile(file: string, entries: Record<string, string> = {}): void {
 function scanEntries(): Record<string, string> {
 	// 框架：xeno/app/pages/**/entry.*.js
 	const xenoPageEntries: Record<string, string> = {};
-	const xenoEntryList = path.resolve(XENO_PAGES, './**/entry.*.js');
-	glob.sync(xenoEntryList).forEach(file => {
+	globFiles(XENO_PAGES, '**/entry.*.js').forEach(file => {
 		handleFile(file, xenoPageEntries);
 	});
 
 	// 业务：cwd/app/pages/**/entry.*.js
 	const businessPageEntries: Record<string, string> = {};
-	const businessEntryList = path.resolve(process.cwd(), './app/pages/**/entry.*.js');
-	glob.sync(businessEntryList).forEach(file => {
+	globFiles(path.resolve(process.cwd(), './app/pages'), '**/entry.*.js').forEach(file => {
 		handleFile(file, businessPageEntries);
 	});
 

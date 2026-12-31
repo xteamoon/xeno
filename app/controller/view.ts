@@ -1,4 +1,4 @@
-import type { RouterContext } from 'koa-router';
+import type { RouterContext } from '@koa/router';
 import type { XenoApp } from '../../types/app.ts';
 
 export default (app: XenoApp) => {

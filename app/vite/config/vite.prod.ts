@@ -1,10 +1,6 @@
-// 生产环境配置：对照 webpack.prod.js（output.path / splitChunks / terser drop console）
+// 生产环境配置：对照 webpack.prod.js（output.path / 自动按依赖图拆包 / terser drop console）
 import path from 'node:path';
 import type { UserConfig } from 'vite';
-import { PKG_ROOT } from '../../../xeno-core/utils/pkg-root.ts';
-
-// 框架 pages：npm 安装后位于 node_modules/xeno 下，拆包时不能当成第三方依赖
-const XENO_PAGES = path.resolve(PKG_ROOT, './app/pages') + path.sep;
 
 const prodConfig: UserConfig = {
 	mode: 'production',
@@ -23,16 +19,6 @@ const prodConfig: UserConfig = {
 					return name.endsWith('.css')
 						? 'css/[name]-[hash][extname]'
 						: 'assets/[name]-[hash][extname]';
-				},
-				// 拆包（对照 splitChunks）：先判 vendor，再判 common
-				manualChunks(id: string): string | undefined {
-					if (/node_modules/.test(id) && !id.startsWith(XENO_PAGES)) {
-						return 'vendor';
-					}
-					if (/common|widgets/.test(id)) {
-						return 'common';
-					}
-					return undefined;
 				}
 			}
 		}

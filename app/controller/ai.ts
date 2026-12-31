@@ -1,7 +1,7 @@
 import type { Context } from 'koa';
 import { AiError } from '../ai/errors.ts';
 import type { AgentInfo, HumanReply, ResponseHooks, RunHooks, RunResult, ThreadQuery, ToolInfo } from '../../types/ai.d.ts';
-import type { RouterContext } from 'koa-router';
+import type { RouterContext } from '@koa/router';
 import { validateInput } from '../ai/skill/validate-input.ts';
 import { publicSkillError, sanitize } from '../ai/sanitize.ts';
 import { cleanText, createDeltaRedactor } from '../ai/text-redactor.ts';

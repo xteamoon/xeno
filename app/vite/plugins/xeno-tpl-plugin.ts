@@ -46,7 +46,8 @@ export default (entries: Record<string, string>): Plugin => ({
 	},
 	generateBundle(options, bundle) {
 		const template = fs.readFileSync(TEMPLATE_PATH, 'utf8');
-		fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+		const outputDir = options.dir ? path.resolve(options.dir, '..') : OUTPUT_DIR;
+		fs.mkdirSync(outputDir, { recursive: true });
 
 		Object.keys(entries).forEach(entryName => {
 			// 找到该入口对应的 entry chunk
@@ -56,7 +57,7 @@ export default (entries: Record<string, string>): Plugin => ({
 				return;
 			}
 
-			// 收集 css：入口 chunk 及其静态依赖 chunk（vendor / common）引入的 css
+			// 收集 css：入口 chunk 及其静态依赖共享块引入的 css
 			const cssFiles = new Set<string>();
 			const visited = new Set<string>();
 			const collectCss = (fileName: string): void => {
@@ -79,7 +80,7 @@ export default (entries: Record<string, string>): Plugin => ({
 			const script = `<script type="module" src="${PROD}${entryChunk.fileName}" crossorigin></script>`;
 			// 与 dev 一致：注入到 </head> 前
 			const html = template.replace('</head>', `${links}${script}</head>`);
-			fs.writeFileSync(path.resolve(OUTPUT_DIR, `${entryName}.tpl`), html);
+			fs.writeFileSync(path.resolve(outputDir, `${entryName}.tpl`), html);
 		});
 	}
 });

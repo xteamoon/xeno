@@ -1,6 +1,6 @@
 import Ajv from 'ajv';
 import type { Middleware } from 'koa';
-import type { RouterContext } from 'koa-router';
+import type { RouterContext } from '@koa/router';
 import type { XenoApp } from '../../types/app.ts';
 import { schemaCompiler } from '../../xeno-core/utils/schema-validator.ts';
 

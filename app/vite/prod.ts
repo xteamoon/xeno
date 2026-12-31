@@ -20,8 +20,8 @@ export default async (): Promise<void> => {
 		const outputs = ([] as unknown[]).concat(result)
 			.flatMap(r => (r as Partial<Rollup.RollupOutput>).output ?? []);
 		outputs.forEach(o => {
-			const size = o.type === 'chunk' ? o.code.length : (o.source.length || 0);
-			console.log(`  ${o.fileName}  ${(size / 1024).toFixed(2)} kB`);
+			const size = Buffer.byteLength(o.type === 'chunk' ? o.code : o.source);
+			console.log(`  ${o.fileName}  ${(size / 1024).toFixed(2)} KiB`);
 		});
 		console.log(`\n[vite] build done, ${outputs.length} files\n`);
 	} catch (e) {

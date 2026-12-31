@@ -12,7 +12,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue';
-import moment from 'moment';
+import { formatDate } from './format-date.js';
 
 const { schemaKey, schema } = defineProps({
 	schemaKey: String,
@@ -24,8 +24,8 @@ const emit = defineEmits([ 'loaded' ]);
 const dtoValue = ref([]);
 const getValue = () => {
 	return dtoValue.value?.length === 2 ? {
-		[`${schemaKey}_start`]: moment(dtoValue.value[0]).format('YYYY-MM-DD'),
-		[`${schemaKey}_end`]:moment(dtoValue.value[1]).format('YYYY-MM-DD')
+		[`${schemaKey}_start`]: formatDate(dtoValue.value[0]),
+		[`${schemaKey}_end`]: formatDate(dtoValue.value[1])
 	} : {}
 }
 

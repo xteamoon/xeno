@@ -1,12 +1,61 @@
+import fs from 'node:fs';
 import path from 'node:path';
-import glob from 'glob';
+
+export interface GlobFilesOptions {
+	excludeDts?: boolean;
+}
+
+const alphasort = (a: string, b: string): number => a.localeCompare(b, 'en');
+
+function isMatchedFile(entry: fs.Dirent, fullPath: string): boolean {
+	if (entry.isFile()) {
+		return true;
+	}
+	if (!entry.isSymbolicLink()) {
+		return false;
+	}
+	try {
+		return fs.statSync(fullPath).isFile();
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * 扫描目录下匹配 pattern 的文件（支持单个或批量 pattern，底层由 fs.globSync 处理递归）
+ * 保留 glob 7 的英文 localeCompare 排序、缺失/空目录返回 []，并安全忽略断链软链
+ */
+export function globFiles(
+	dir: string,
+	pattern: string | readonly string[],
+	options: GlobFilesOptions = {}
+): string[] {
+	const root = path.resolve(dir);
+	if (!fs.existsSync(root)) {
+		return [];
+	}
+
+	const { excludeDts = false } = options;
+	const seen = new Set<string>();
+	for (const entry of fs.globSync(pattern, { cwd: root, withFileTypes: true })) {
+		if (excludeDts && entry.name.endsWith('.d.ts')) {
+			continue;
+		}
+		const fullPath = path.join(entry.parentPath, entry.name);
+		if (!seen.has(fullPath) && isMatchedFile(entry, fullPath)) {
+			seen.add(fullPath);
+		}
+	}
+
+	return Array.from(seen).sort(alphasort);
+}
 
 /**
  * 扫描目录下所有 .js / .ts 文件（不含 .d.ts）
  * 同一路径同时存在 .js 与 .ts 时直接报错，不静默二选一
  */
-export default function scanFiles(dir: string, pattern = '**/*.{js,ts}'): string[] {
-	const files = glob.sync(path.resolve(dir, pattern)).filter(file => !file.endsWith('.d.ts'));
+export default function scanFiles(dir: string, pattern: string | readonly string[] = '**/*.{js,ts}'): string[] {
+	const files = globFiles(dir, pattern, { excludeDts: true });
 
 	const seen = new Map<string, string>();
 	files.forEach(file => {
